@@ -1,0 +1,17 @@
+# Game environment facts
+
+Verified facts about Civ4: Beyond the Sword's Python environment and this machine's setup. The game binary cannot be inspected directly, so these were established against primary sources; re-verify the same way before contradicting any of them, and record new facts here.
+
+## How to verify
+
+The game's Python is not stock Python: behaviour claims made from the language alone or from forum lore will be wrong. Check shipped, known-working scripts in the game's `PublicMaps` (Boreal.py, Terra.py, Equal_Islands_V2_beta.py are exercised by real players) and this repo's preview harness. State the evidence alongside the claim.
+
+## Facts
+
+- **Injected names**: the exe injects `true`, `false`, and `NiTextOut` into every map script's namespace. Proof: Boreal.py line 58 (`return false` in a top-level callback) and Terra.py lines 101–102 (module-level dict built from `false`) — shipped scripts that demonstrably run.
+- **findStartingPlot contract**: the exe calls it once per player with `argsList = [playerID]` and expects a plot number back; it may call again after a start is already set (Team_Battleground.py guards that case). Team-aware placement groups players via `gc.getPlayer(i).getTeam()` and `countCivTeamsAlive()`.
+- **Map list source**: with `Mod = Mods/AdvCiv` loaded, the in-game custom-game map list reads the base BTS `PublicMaps` directory, not the mod's copy (verified in-game; AdvCiv ships its own `PublicMaps` that the list ignores).
+- **Python version**: 2.4 (`python24.dll`, `CvGameCoreDLL/Python24`). No python2 exists on this Fedora host; run script tooling through the `python:2.7` container. 2.7 parses a superset of 2.4 syntax, so local checks can pass what 2.4 rejects — in-game verification stays the final gate.
+- **Silent failures**: map-generation errors leave no log unless `LoggingEnabled = 1` in `CivilizationIV.ini` (`My Documents/My Games/Beyond the Sword/`). With logging off, a broken map script just produces a bland default-looking map.
+- **Preview stub duties**: the harness must supply the injected names (`true`, `false`, `NiTextOut`) and `CyMap`/`CyGlobalContext`/`CyTranslator`/`CyPythonMgr`, which all come from the exe's star-imported `CvPythonExtensions`.
+- **Wine layout**: game at `.wine/drive_c/Program Files (x86)/Firaxis Games/Sid Meier's Civilization 4/Beyond the Sword/`; user files at `.wine/drive_c/users/pete/My Documents/My Games/Beyond the Sword/`; launcher `~/.local/mybin/civ.sh` (loads the AdvCiv mod).
