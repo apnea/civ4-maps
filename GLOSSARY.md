@@ -23,3 +23,23 @@ _Avoid_: version, _2 / Gemini / Bonus suffix churn
 **Reference**:
 An unmodified stock Firaxis **map script** kept in `maps/` only for diffing against its **variants**.
 _Avoid_: original (overloaded with TectonicsGeminiOriginal)
+
+**Team**:
+One or more civilizations that share a starting island. The Isles **variant** places one **island** per team; teammates never share with opponents.
+_Avoid_: player (a team may hold several)
+
+**Island**:
+A connected landmass produced by a **map script**. On the Isles **variant**: exactly one island per **team**, each at least the **minimum island size**, each paired to exactly one **team**.
+_Avoid_: continent, landmass (the game UI's option name, not the output)
+
+**Separation**:
+The guaranteed water gap between island shores, in ocean tiles: wide enough that pre-Astronomy galleys cannot cross and early culture borders never touch.
+_Avoid_: distance, gap
+
+**Minimum island size**:
+The smallest **island** a **team** can receive; scales with map surface so bigger maps give bigger islands.
+_Avoid_: target size (targets sit above this floor)
+
+**Isles**:
+The **variant** whose Islands landmass option enforces one **island** per **team** with **separation**; its other options match stock behaviour.
+_Avoid_: Islands option (that is the game's landmass choice, present in every **variant**)
