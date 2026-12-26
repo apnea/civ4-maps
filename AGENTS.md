@@ -2,6 +2,13 @@
 
 Civ4: Beyond the Sword map scripts, developed outside the game and deployed into the Wine prefix for testing.
 
+## Workflow
+
+- Source of truth is `maps/`, mirroring the game's `PublicMaps` one-to-one by filename.
+- `./check.sh` syntax-checks `maps/` with Python 2 in a container (the game embeds Python 2.4; Fedora has no python2 package).
+- `./deploy.sh` runs the check, then rsyncs `maps/` into the game's `PublicMaps` without `--delete`.
+- In-game verification: `~/.local/mybin/civ.sh` launches BTS with the AdvCiv mod; the custom-game map list reads the base `PublicMaps` even with the mod loaded (verified in-game, not from docs).
+
 ## Agent skills
 
 ### Issue tracker

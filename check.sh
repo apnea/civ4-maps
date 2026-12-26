@@ -1,0 +1,25 @@
+#!/bin/bash
+# Syntax-check every script in maps/ with Python 2 in a container.
+# Civ4 embeds Python 2.4 (python24.dll); python:2.7's parser accepts a
+# superset of 2.4 syntax, so this catches real syntax errors but could
+# let 2.7-only constructs through.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+docker run --rm -i -v "$PWD/maps:/maps:ro,z" python:2.7 python2 - <<'EOF'
+import glob
+import py_compile
+import sys
+
+failed = False
+for path in sorted(glob.glob('/maps/*.py')):
+    try:
+        py_compile.compile(path, cfile='/dev/null', doraise=True)
+        print('ok  %s' % path)
+    except py_compile.PyCompileError as err:
+        failed = True
+        print(err)
+
+sys.exit(1 if failed else 0)
+EOF
+echo "check: all map scripts parse"
