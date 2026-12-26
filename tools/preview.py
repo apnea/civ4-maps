@@ -1,0 +1,251 @@
+#!/usr/bin/env python2
+"""Preview civ4-maps map scripts without launching the game.
+
+Runs a map script's generatePlotTypes() against a stub of the Civ4
+Python interface, prints the result as ASCII, and (for the Isles
+landmass) checks the one-island-per-team invariants on the OUTPUT map.
+
+Usage, normally via preview.sh from the repo root:
+  python tools/preview.py --script TectonicsIsles --landmass 4 \
+      --width 84 --height 52 --teams 6 --seed 7 --check
+"""
+
+import optparse
+import random
+import sys
+import types
+
+PLOT_OCEAN, PLOT_LAND, PLOT_HILLS, PLOT_PEAK = 0, 1, 2, 3
+
+# ---------------------------------------------------------------- stubs
+
+class Rand(object):
+	def __init__(self, seed):
+		random.seed(seed)
+	def get(self, n, msg=None):
+		if n <= 0:
+			return 0
+		return random.randrange(n)
+
+class PlotType(object):
+	pass
+
+class PlayerStub(object):
+	def __init__(self, game, i):
+		self.game = game
+		self.i = i
+	def isEverAlive(self):
+		return self.i < self.game.players
+	def isBarbarian(self):
+		return False
+	def getTeam(self):
+		return self.i * self.game.teams // self.game.players
+
+class GameStub(object):
+	def __init__(self, players, teams, seed):
+		self.players = players
+		self.teams = teams
+		self.rand = Rand(seed)
+	def countCivPlayersEverAlive(self):
+		return self.players
+	def countCivTeamsAlive(self):
+		return self.teams
+	def getMapRand(self):
+		return self.rand
+
+class MapStub(object):
+	def __init__(self, w, h, options):
+		self.w = w
+		self.h = h
+		self.options = options
+	def getGridWidth(self):
+		return self.w
+	def getGridHeight(self):
+		return self.h
+	def getCustomMapOption(self, i):
+		return self.options[i]
+
+class GlobalContextStub(object):
+	"""One instance, so game/map state is shared like the real gc."""
+	game = None
+	map = None
+	def getGame(self):
+		return self.game
+	def getMap(self):
+		return self.map
+	def getMAX_PLAYERS(self):
+		return 19
+	def getPlayer(self, i):
+		return PlayerStub(self.game, i)
+
+class PlotTypesStub:
+	PLOT_OCEAN = PLOT_OCEAN
+	PLOT_LAND = PLOT_LAND
+	PLOT_HILLS = PLOT_HILLS
+	PLOT_PEAK = PLOT_PEAK
+
+class Dummy(object):
+	def __call__(self, *a, **k):
+		return self
+
+def installStubs(gc):
+	ext = types.ModuleType("CvPythonExtensions")
+	ext.PlotTypes = PlotTypesStub
+	ext.TerrainTypes = PlotType()
+	ext.FeatureTypes = PlotType()
+	ext.CyMap = lambda: gc.map
+	ext.CyGlobalContext = lambda: gc
+	ext.CyTranslator = Dummy()
+	ext.CyPythonMgr = Dummy()
+	sys.modules["CvPythonExtensions"] = ext
+	for name in ("CvUtil", "CvUtilError"):
+		sys.modules[name] = types.ModuleType(name)
+	mgu = types.ModuleType("CvMapGeneratorUtil")
+	mgu.TerrainGenerator = Dummy
+	mgu.FeatureGenerator = Dummy
+	mgu.NoIceFeatureGenerator = Dummy
+	def getAreas():
+		raise NotImplementedError("preview does not run findStartingPlot")
+	mgu.getAreas = getAreas
+	mgu.findStartingPlot = getAreas
+	sys.modules["CvMapGeneratorUtil"] = mgu
+	sys.modules["Popup"] = types.ModuleType("Popup")
+	return ext
+
+# ---------------------------------------------------------------- analysis
+
+def landComponents(plotTypes, w, h):
+	island = [0] * (w * h)
+	count = 0
+	for start in range(w * h):
+		if plotTypes[start] == PLOT_OCEAN or island[start] != 0:
+			continue
+		count += 1
+		queue = [start]
+		island[start] = count
+		while len(queue) > 0:
+			i = queue.pop()
+			x = i % w
+			y = i // w
+			for nx, ny in ((x + 1, y), (x - 1, y), (x, y - 1), (x, y + 1)):
+				nx %= w
+				if ny < 0 or ny >= h:
+					continue
+				j = ny * w + nx
+				if plotTypes[j] != PLOT_OCEAN and island[j] == 0:
+					island[j] = count
+					queue.append(j)
+	return island, count
+
+def minSeparation(plotTypes, island, nIslands, w, h, separation):
+	"""Worst-case (smallest) shore-to-shore water gap over all island pairs."""
+	worst = None
+	for a in range(1, nIslands + 1):
+		dist = {}
+		frontier = []
+		for i in range(w * h):
+			if island[i] == a:
+				dist[i] = 0
+				frontier.append(i)
+		steps = 0
+		while steps < separation and len(frontier) > 0:
+			nxt = []
+			for i in frontier:
+				x = i % w
+				y = i // w
+				for nx, ny in ((x + 1, y), (x - 1, y), (x, y - 1), (x, y + 1)):
+					nx %= w
+					if ny < 0 or ny >= h:
+						continue
+					j = ny * w + nx
+					if j in dist:
+						continue
+					dist[j] = steps + 1
+					other = island[j]
+					if other != 0 and other != a:
+						gap = steps + 1
+						if worst is None or gap < worst:
+							worst = gap
+					elif other == 0:
+						nxt.append(j)
+			frontier = nxt
+			steps += 1
+	return worst
+
+def render(plotTypes, w, h):
+	chars = {PLOT_OCEAN: ".", PLOT_LAND: "#", PLOT_HILLS: "h", PLOT_PEAK: "^"}
+	lines = []
+	for y in range(h):
+		lines.append("".join(chars[plotTypes[y * w + x]] for x in range(w)))
+	return "\n".join(lines)
+
+# ---------------------------------------------------------------- main
+
+def main():
+	p = optparse.OptionParser()
+	p.add_option("--script", default="TectonicsIsles")
+	p.add_option("--width", type="int", default=84)
+	p.add_option("--height", type="int", default=52)
+	p.add_option("--players", type="int", default=6)
+	p.add_option("--teams", type="int", default=6)
+	p.add_option("--landmass", type="int", default=4)
+	p.add_option("--aridity", type="int", default=1)
+	p.add_option("--seed", type="int", default=1)
+	p.add_option("--check", action="store_true", default=False)
+	p.add_option("--quiet", action="store_true", default=False)
+	opts, _ = p.parse_args()
+
+	gc = GlobalContextStub()
+	gc.game = GameStub(opts.players, opts.teams, opts.seed)
+	gc.map = MapStub(opts.width, opts.height, [opts.landmass, opts.aridity])
+	installStubs(gc)
+
+	path = "maps/%s.py" % opts.script
+	# The game exe defines these names in the map script namespace
+	# (proven by stock scripts like Boreal.py and Terra.py using them
+	# in top-level code), so the stub must too.
+	g = {"__name__": "mapscript", "NiTextOut": lambda s: sys.stdout.write(s + "\n"),
+		"true": True, "false": False}
+	execfile(path, g)
+
+	plotTypes = g["generatePlotTypes"]()
+	if not opts.quiet:
+		print render(plotTypes, opts.width, opts.height)
+	print "plots: %d x %d, seed %d" % (opts.width, opts.height, opts.seed)
+
+	fails = 0
+	if opts.landmass == 4:
+		island, n = landComponents(plotTypes, opts.width, opts.height)
+		minSize = g.get("ISLES_MIN_SIZE")
+		sizes = {}
+		for i in range(opts.width * opts.height):
+			if island[i] != 0:
+				sizes[island[i]] = sizes.get(island[i], 0) + 1
+		print "islands: %d (expected %d), min target %s" % (
+			n, opts.teams, minSize)
+		print "island sizes: %s" % sorted(sizes.values())
+		if n != opts.teams:
+			print "FAIL: island count %d != team count %d" % (n, opts.teams)
+			fails += 1
+		if minSize is not None:
+			short = [s for s in sorted(sizes.values()) if s < minSize]
+			if short:
+				print "FAIL: islands below minimum size %d: %s" % (minSize, short)
+				fails += 1
+		gap = minSeparation(plotTypes, island, n, opts.width, opts.height,
+			3)
+		if gap is None:
+			print "smallest shore-to-shore water gap: >= 4 (search limit reached)"
+			gap = 4
+		else:
+			print "smallest shore-to-shore water gap: %s (need >= 3)" % gap
+		if gap < 3:
+			print "FAIL: separation below 3 ocean tiles"
+			fails += 1
+		if fails == 0:
+			print "check: PASS"
+	else:
+		print "no Isles checks for landmass option %d" % opts.landmass
+	sys.exit(1 if fails else 0)
+
+main()
