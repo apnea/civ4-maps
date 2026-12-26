@@ -636,6 +636,17 @@ class voronoiIslesMap(voronoiMap):
 		# evenly instead of clumping where rejection sampling got lucky.
 		preferred = self.spreadSpacing()
 		for n in range(1, self.numIslands+1):
+			if (len(self.seeds) == 0):
+				# First island: no other seeds to be far from, so stay
+				# clear of edges and poles rather than hugging the frame.
+				x = self.mapWidth/4 + self.dice.get(self.mapWidth/2,"isles x seed")
+				y = self.mapHeight/4 + self.dice.get(self.mapHeight/2,"isles y seed")
+				self.seeds.append([x,y])
+				i = x + y*self.mapWidth
+				self.island[i] = n
+				self.sizes[n] = 1
+				self.frontier[n] = self.neighbours(i)
+				continue
 			best = None
 			bestDist = -1
 			for tries in range(40):

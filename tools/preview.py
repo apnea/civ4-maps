@@ -277,9 +277,12 @@ def main():
 		if gap < 3:
 			print "FAIL: separation below 3 ocean tiles"
 			fails += 1
-		spread = centroidSpread(island, n, opts.width, opts.height)
-		print "centroid nearest-neighbour: closest %.1f, mean %.1f" % (
-			spread[0], sum(spread) / len(spread))
+		if n >= 2:
+			spread = centroidSpread(island, n, opts.width, opts.height)
+			print "centroid nearest-neighbour: closest %.1f, mean %.1f" % (
+				spread[0], sum(spread) / len(spread))
+		else:
+			print "spread: n/a (single island)"
 		if fails == 0:
 			print "check: PASS"
 	else:
