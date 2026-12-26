@@ -181,6 +181,37 @@ def render(plotTypes, w, h):
 
 # ---------------------------------------------------------------- main
 
+def centroidSpread(island, nIslands, w, h):
+	"""Centroid nearest-neighbour distances between islands, sorted."""
+	centroids = []
+	for a in range(1, nIslands + 1):
+		xs = []
+		sy = count = 0
+		for i in range(w * h):
+			if island[i] == a:
+				xs.append(i % w)
+				sy += i // w
+				count += 1
+		xs.sort()
+		shift = 0
+		if xs[-1] - xs[0] > w / 2:
+			# Island straddles the wrap seam: re-centre before averaging
+			# so the mean is not dragged into the middle of the map.
+			shift = w / 2
+			xs = [(x + shift) % w for x in xs]
+		cx = (sum(xs) / count + shift) % w
+		centroids.append((float(cx), float(sy) / count))
+	dists = []
+	for i in range(nIslands):
+		for j in range(i + 1, nIslands):
+			dx = abs(centroids[i][0] - centroids[j][0])
+			if dx > w - dx:
+				dx = w - dx
+			dy = centroids[i][1] - centroids[j][1]
+			dists.append((dx * dx + dy * dy) ** 0.5)
+	dists.sort()
+	return dists
+
 def main():
 	p = optparse.OptionParser()
 	p.add_option("--script", default="TectonicsIsles")
@@ -246,6 +277,9 @@ def main():
 		if gap < 3:
 			print "FAIL: separation below 3 ocean tiles"
 			fails += 1
+		spread = centroidSpread(island, n, opts.width, opts.height)
+		print "centroid nearest-neighbour: closest %.1f, mean %.1f" % (
+			spread[0], sum(spread) / len(spread))
 		if fails == 0:
 			print "check: PASS"
 	else:

@@ -631,32 +631,43 @@ class voronoiIslesMap(voronoiMap):
 		return self.plotTypes
 
 	def sowIslands(self):
-		# Seed spacing keeps islands apart before growth even starts.
-		# Growth enforces the real separation rule; the spacing is only
-		# there to spread the seeds.
-		spacing = 2*self.separation + 4
-		stalls = 0
-		while (len(self.seeds) < self.numIslands and stalls < 12):
-			placed = 0
-			for tries in range(3000):
+		# Best-candidate seeding: each island is placed where it is
+		# farthest from every seed already placed, so islands spread
+		# evenly instead of clumping where rejection sampling got lucky.
+		preferred = self.spreadSpacing()
+		for n in range(1, self.numIslands+1):
+			best = None
+			bestDist = -1
+			for tries in range(40):
 				x = self.dice.get(self.mapWidth,"isles x seed")
 				y = self.dice.get(self.mapHeight,"isles y seed")
 				if (y <= self.mapHeight/8 or y >= self.mapHeight*7/8):
 					continue # keep clear of the poles
-				if (self.seedDist(x,y) < spacing):
-					continue
-				self.seeds.append([x,y])
-				i = x + y*self.mapWidth
-				self.island[i] = len(self.seeds)
-				self.sizes[len(self.seeds)] = 1
-				self.frontier[len(self.seeds)] = self.neighbours(i)
-				placed = 1
-				break
-			if (placed == 0):
-				stalls += 1
-				spacing = spacing - 1
-				if (spacing <= self.separation):
-					spacing = self.separation + 1
+				d = self.seedDist(x,y)
+				if (d > bestDist):
+					bestDist = d
+					best = [x,y]
+				if (d >= preferred):
+					break # comfortably far: keep some randomness
+			if (best is None):
+				# Every draw landed in a pole band; take a middle row.
+				x = self.dice.get(self.mapWidth,"isles x seed")
+				y = self.mapHeight/2 + self.dice.get(self.mapHeight/4,"isles y seed")
+				best = [x,y]
+			self.seeds.append(best)
+			i = best[0] + best[1]*self.mapWidth
+			self.island[i] = n
+			self.sizes[n] = 1
+			self.frontier[n] = self.neighbours(i)
+
+	def spreadSpacing(self):
+		# The seed spacing of an even grid with one island per cell.
+		spacing = int((self.mapWidth*self.mapHeight/self.numIslands) ** 0.5)
+		if (spacing > self.mapHeight/2):
+			spacing = self.mapHeight/2
+		if (spacing > self.mapWidth/2):
+			spacing = self.mapWidth/2
+		return spacing
 
 	def seedDist(self,x,y):
 		"Wrap-x Manhattan distance from (x,y) to the nearest seed."
