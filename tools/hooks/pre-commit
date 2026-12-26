@@ -1,0 +1,10 @@
+#!/bin/bash
+# Syntax gate for every commit: runs check.sh (python:2.7 container).
+# Skips with a notice when docker is unavailable, so committing never
+# hard-fails on missing tooling.
+cd "$(dirname "$0")/../.."
+if ! command -v docker >/dev/null 2>&1; then
+	echo "pre-commit: docker not found, skipping syntax gate" >&2
+	exit 0
+fi
+exec ./check.sh
