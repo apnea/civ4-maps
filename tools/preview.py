@@ -194,6 +194,9 @@ def main():
 	p.add_option("--check", action="store_true", default=False)
 	p.add_option("--quiet", action="store_true", default=False)
 	opts, _ = p.parse_args()
+	if opts.players < opts.teams:
+		p.error("--players (%d) must be >= --teams (%d): every team needs at least one player"
+			% (opts.players, opts.teams))
 
 	gc = GlobalContextStub()
 	gc.game = GameStub(opts.players, opts.teams, opts.seed)
@@ -211,7 +214,8 @@ def main():
 	plotTypes = g["generatePlotTypes"]()
 	if not opts.quiet:
 		print render(plotTypes, opts.width, opts.height)
-	print "plots: %d x %d, seed %d" % (opts.width, opts.height, opts.seed)
+	print "plots: %d x %d, seed %d, %d players -> %d teams" % (
+		opts.width, opts.height, opts.seed, opts.players, opts.teams)
 
 	fails = 0
 	if opts.landmass == 4:
