@@ -226,7 +226,7 @@ def main():
 	p.add_option("--players", type="int", default=6)
 	p.add_option("--teams", type="int", default=None,
 		help="defaults to --players (solo: one team per civ)")
-	p.add_option("--landmass", type="int", default=4)
+	p.add_option("--landmass", type="int", default=8)
 	p.add_option("--aridity", type="int", default=1)
 	p.add_option("--seed", type="int", default=1)
 	p.add_option("--check", action="store_true", default=False)
@@ -268,7 +268,7 @@ def main():
 		opts.width, opts.height, opts.seed, opts.players, opts.teams)
 
 	fails = 0
-	if opts.landmass == 4:
+	if opts.landmass == 8:
 		island, n = landComponents(plotTypes, opts.width, opts.height)
 		minSize = g.get("ISLES_MIN_SIZE")
 		sizes = {}
@@ -305,7 +305,7 @@ def main():
 		if fails == 0:
 			print "check: PASS"
 	else:
-		print "no Isles checks for landmass option %d" % opts.landmass
+		print "no strict Isles checks for landmass option %d (use --landmass 8)" % opts.landmass
 	sys.exit(1 if fails else 0)
 
 main()

@@ -65,18 +65,19 @@
 
 #-----------------------------------------------------------------------------
 # ISLES REWORK
-# The "Islands" landmass option now generates exactly one island per team.
+# A ninth landmass option, "Isles", generates exactly one island per team.
 # Each island has at least islesMinIslandSize() tiles (scales with map
 # size) and islands are separated by at least ISLES_SEPARATION ocean
-# tiles, so teams cannot make contact before Astronomy. Other landmass
-# options are unchanged.
+# tiles, so teams cannot make contact before Astronomy. The stock
+# "Islands" option (and all other options) keep their original behaviour.
 # NOTE: The stock Islands option only PREFERRED empty islands when
 #       placing starts: plate counts approximate the civ count, plates
 #       merge during the simulation, there is no minimum island size and
-#       no separation rule. This variant replaces that soft behaviour
-#       with hard guarantees, enforced by the generator itself. The
-#       stock use of the exe's injected `true`/`false` names is rewritten
-#       as Python's True/False in this file (identical semantics).
+#       no separation rule. The Isles option replaces that soft
+#       behaviour with hard guarantees, enforced by the generator
+#       itself. The stock use of the exe's injected `true`/`false` names
+#       is rewritten as Python's True/False in this file (identical
+#       semantics).
 #-----------------------------------------------------------------------------
 
 from CvPythonExtensions import *
@@ -128,7 +129,7 @@ def getCustomMapOptionName(argsList):
 def getNumCustomMapOptionValues(argsList):
 	index = argsList[0]
 	if (index == 0):
-		return 8
+		return 9
 	else:
 		return 4
 
@@ -157,9 +158,10 @@ def getCustomMapOptionDescAt(argsList):
 	                   "TXT_KEY_MAP_SCRIPT_PANGAEA",
 	                   "TXT_KEY_MAP_SCRIPT_LAKES",
 	                   "TXT_KEY_MAP_SCRIPT_ISLANDS",
-	                   "TXT_KEY_MAP_SCRIPT_MEDITERRANEAN", 
+	                   "TXT_KEY_MAP_SCRIPT_MEDITERRANEAN",
 	                   "TXT_KEY_MAP_SCRIPT_TERRA",
-	                   "TXT_KEY_MAP_SCRIPT_TERRA_OLD_WORLD_START"]
+	                   "TXT_KEY_MAP_SCRIPT_TERRA_OLD_WORLD_START",
+	                   "TXT_KEY_MAP_SCRIPT_ISLES"]
 	                   
 	aridity_names = ["TXT_KEY_CLIMATE_ARID",
 	                 "TXT_KEY_GAMESPEED_NORMAL",
@@ -167,6 +169,10 @@ def getCustomMapOptionDescAt(argsList):
 	                 "TXT_KEY_MAP_SCRIPT_NO_ICE"]
 	                 
 	if (iOption == 0):
+		if (iSelection == 8):
+			# TXT_KEY_MAP_SCRIPT_ISLES has no game text entry; an
+			# untranslated key would display as its raw string.
+			return "Isles"
 		return unicode(CyTranslator().getText(selection_names[iSelection], ()))
 	else:
 		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
@@ -1386,6 +1392,17 @@ def generatePlotTypes():
 		numSeaPlates = numPlayers - 1
 		hotspotsFrequency = 1600
 	elif (userInputLandmass == 4):     #                 "Islands"
+		# Stock Islands behaviour, untouched by the Isles rework.
+		numContinents = numPlayers
+		numSeaPlates = numPlayers*6 - 1
+		hotspotsFrequency = 300
+	elif (userInputLandmass == 5):     #                 "Mediterranean"
+		generator = voronoiMediterraneanMap(numPlayers)
+		return generator.generate()
+	elif (userInputLandmass == 6 or userInputLandmass == 7): # "Terra"
+		generator = voronoiTerraMap()
+		return generator.generate()
+	elif (userInputLandmass == 8):     #                 "Isles"
 		# ISLES: one island per team, strictly.
 		teams = []
 		for i in range(gc.getMAX_PLAYERS()):
@@ -1395,12 +1412,6 @@ def generatePlotTypes():
 				if (team not in teams):
 					teams.append(team)
 		generator = voronoiIslesMap(len(teams))
-		return generator.generate()
-	elif (userInputLandmass == 5):     #                 "Mediterranean"
-		generator = voronoiMediterraneanMap(numPlayers)
-		return generator.generate()
-	elif (userInputLandmass == 6 or userInputLandmass == 7): # "Terra"
-		generator = voronoiTerraMap()
 		return generator.generate()
 	width = gc.getMap().getGridWidth()
 	generator = voronoiMap(numContinents,numSeaPlates,hotspotsFrequency)
@@ -1795,7 +1806,7 @@ def findStartingPlot(argsList):
 	dice = gc.getGame().getMapRand()
 	iPlayers = gc.getGame().countCivPlayersEverAlive()
 
-	if (CyMap().getCustomMapOption(0) == 4):     #                 "Isles"
+	if (CyMap().getCustomMapOption(0) == 8):     #                 "Isles"
 		return islesStartingPlot(playerID)
 
 	if iPlayers < 2 or iPlayers > 18:
@@ -1806,6 +1817,8 @@ def findStartingPlot(argsList):
 	allOnBest = False
 	isolatedStarts = False
 	userInputLandmass = CyMap().getCustomMapOption(0)
+	if (userInputLandmass == 4):     #                 "Islands" (stock)
+		isolatedStarts = True
 	if (userInputLandmass == 7):     #                 "Terra"
 		allOnBest = True
 

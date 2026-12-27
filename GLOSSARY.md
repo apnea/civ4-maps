@@ -41,5 +41,5 @@ The smallest **island** a **team** can receive; scales with map surface so bigge
 _Avoid_: target size (targets sit above this floor)
 
 **Isles**:
-The **variant** whose Islands landmass option enforces one **island** per **team** with **separation**; its other options match stock behaviour.
-_Avoid_: Islands option (that is the game's landmass choice, present in every **variant**)
+The landmass option — and the **variant** named after it — that enforces one **island** per **team** with **separation**. Stock Islands keeps stock behaviour everywhere.
+_Avoid_: Islands (the stock option; the strict one is Isles)
