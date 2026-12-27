@@ -6,15 +6,19 @@ one command, then verify in game.
 
 ## The loop
 
-1. Edit a script in `maps/` (Civ4 embeds Python 2.4; nothing here
-   needs anything newer).
-2. `./preview.sh --size standard --players 6 --check` — renders the
-   generated map as ASCII in seconds, no game launch, with
-   map-specific invariant checks.
-3. `./deploy.sh` — syntax-gates every script and copies `maps/` into
-   the game's `PublicMaps` directory. The game directory is a deploy
+1. Edit a script in `maps/`. The game embeds Python 2.4, so scripts
+   must stay 2.4-clean.
+2. `./preview.sh --size standard --players 6 --check` — runs the
+   script's generator against a stubbed Civ4 interface and renders the
+   map as ASCII in seconds. This, and every syntax check, runs Python
+   inside a Docker container: Python 2.7 stands in for the game's 2.4,
+   close enough to catch real syntax errors without installing an
+   ancient interpreter. Docker is the only dependency.
+3. `./deploy.sh` — runs that syntax gate, then copies `maps/` into the
+   game's `PublicMaps` directory. The game directory is a deploy
    target, never a workspace.
-4. Launch the game, generate the map, look at it, commit.
+4. Launch the game, generate the map, look at it, commit. A few 2.4
+   quirks only surface in game, which is what step 4 is for.
 
 `docs/engineering-log.md` records knobs and verification numbers,
 `docs/game-environment.md` the verified facts about the game's Python,
