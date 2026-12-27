@@ -15,6 +15,7 @@ One section per session; one entry per turn: time, request, what was done, commi
 - 12:00 — **Correction:** README should present the repo as a framework for iterating on map designs; TectonicsIsles is one outcome. **Done:** README rewritten around the loop. (`645409f`)
 - 12:10 — **Correction:** README should explain the check system itself — Python 2.7 in Docker as proxy for the game's 2.4 — not a vague parenthetical. **Done:** loop steps rewritten around the container gate. (`ffacdd3`)
 - 12:20 — **Request:** document that this is Linux-designed, and the full dependency list (wine path beyond Docker). **Done:** Platform section in README; `deploy.sh` target now overridable via `CIV4_PUBLICMAPS`. First version broke bash (apostrophe in expansion default), commit amended with fix + verification.
+- 12:30 — **Request:** retro #2. **Done:** bash `-n` gate added to pre-commit hook; preview WARNs when the island minimum got relaxed; harness stubs the bonus phase and now asserts outpost seafood locally (9/9, 27/27).
 
 ## 2026-12-26 (late)
 

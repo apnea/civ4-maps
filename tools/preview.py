@@ -21,6 +21,9 @@ PLOT_OCEAN, PLOT_LAND, PLOT_HILLS, PLOT_PEAK = 0, 1, 2, 3
 MAP_SIZES = {"duel": (56, 36), "tiny": (66, 42), "small": (80, 50),
 	"standard": (84, 52), "large": (92, 58), "huge": (128, 80)}
 
+# Bonus ids handed out by the stub's getInfoTypeForString.
+BONUS_IDS = {"BONUS_FISH": 101, "BONUS_CLAM": 102, "BONUS_CRAB": 103}
+
 # ---------------------------------------------------------------- stubs
 
 class Rand(object):
@@ -45,6 +48,19 @@ class PlayerStub(object):
 	def getTeam(self):
 		return self.i * self.game.teams // self.game.players
 
+class PlotStub(object):
+	def __init__(self, x, y, water):
+		self.water = water
+		self.bonus = -1
+	def isWater(self):
+		return self.water
+	def getBonusType(self, ignore):
+		return self.bonus
+	def canHaveBonus(self, btype, ignoreAreas):
+		return self.water and self.bonus == -1
+	def setBonusType(self, btype):
+		self.bonus = btype
+
 class GameStub(object):
 	def __init__(self, players, teams, seed):
 		self.players = players
@@ -62,12 +78,21 @@ class MapStub(object):
 		self.w = w
 		self.h = h
 		self.options = options
+		self.plots = {}
 	def getGridWidth(self):
 		return self.w
 	def getGridHeight(self):
 		return self.h
 	def getCustomMapOption(self, i):
 		return self.options[i]
+	def buildPlots(self, plotTypes):
+		self.plots = {}
+		for y in range(self.h):
+			for x in range(self.w):
+				i = y * self.w + x
+				self.plots[(x, y)] = PlotStub(x, y, plotTypes[i] == PLOT_OCEAN)
+	def plot(self, x, y):
+		return self.plots.get((x % self.w, y))
 
 class GlobalContextStub(object):
 	"""One instance, so game/map state is shared like the real gc."""
@@ -81,6 +106,8 @@ class GlobalContextStub(object):
 		return 19
 	def getPlayer(self, i):
 		return PlayerStub(self.game, i)
+	def getInfoTypeForString(self, name):
+		return BONUS_IDS.get(name, -1)
 
 class PlotTypesStub:
 	PLOT_OCEAN = PLOT_OCEAN
@@ -90,6 +117,8 @@ class PlotTypesStub:
 
 class Dummy(object):
 	def __call__(self, *a, **k):
+		return self
+	def __getattr__(self, name):
 		return self
 
 def installStubs(gc):
@@ -262,6 +291,7 @@ def main():
 	execfile(path, g)
 
 	plotTypes = g["generatePlotTypes"]()
+	gc.map.buildPlots(plotTypes)
 	if not opts.quiet:
 		print render(plotTypes, opts.width, opts.height)
 	print "plots: %d x %d, seed %d, %d players -> %d teams" % (
@@ -295,11 +325,35 @@ def main():
 			if short:
 				print "FAIL: islands below minimum size %d: %s" % (minSize, short)
 				fails += 1
+			intended = opts.width * opts.height / 200
+			if minSize < intended:
+				print "WARN: island minimum relaxed from %d to %d (crowded map, or a growth bug shrinking islands)" % (
+					intended, minSize)
 		if out_sizes and min(out_sizes) < 2:
 			print "FAIL: outpost islet too small to settle: %s" % out_sizes
 			fails += 1
 		if opts.teams >= 2 and len(out_sizes) == 0:
 			print "WARN: no outpost islands generated"
+		# Bonus phase: run the script's seafood hook over the stub map
+		# and require every outpost to end up with an adjacent bonus.
+		for name, btype in sorted(BONUS_IDS.items(), key=lambda kv: kv[1]):
+			g["addBonusType"]([btype])
+		seeds = g.get("ISLES_OUTPOST_SEEDS") or []
+		unserved = 0
+		for seed in seeds:
+			served = 0
+			for dx in range(-2, 3):
+				for dy in range(-2, 3):
+					p = gc.map.plot(seed[0] + dx, seed[1] + dy)
+					if p is not None and p.getBonusType(-1) != -1:
+						served = 1
+			if not served:
+				unserved += 1
+		print "outpost seafood: %d/%d served" % (
+			len(seeds) - unserved, len(seeds))
+		if unserved:
+			print "FAIL: %d outpost(s) without an adjacent seafood bonus" % unserved
+			fails += 1
 		gap = minSeparation(plotTypes, island, n, opts.width, opts.height,
 			3)
 		if gap is None:

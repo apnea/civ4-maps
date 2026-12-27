@@ -2,7 +2,14 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
-## 2026-12-27 — Isles option split, shapes, outposts
+## 2026-12-27 (midday) — retro #2 outcomes
+
+- Pre-commit hook now runs `bash -n` over `*.sh` before `check.sh` — would have caught the shipped broken `deploy.sh`.
+- Preview warns when the published island minimum is below the intended `surface/200` (surfaces silent relaxations, which masked the frontier bug).
+- Preview stubs the bonus phase: `PlotStub` (water/bonus state, `canHaveBonus` proxy = water only), `getInfoTypeForString` returns stub ids; after generation it invokes `addBonusType` for FISH/CLAM/CRAB and FAILs if any `ISLES_OUTPOST_SEEDS` entry lacks an adjacent bonus within radius 2. Outpost seafood is now locally verified (9/9 standard, 27/27 at 18 civs); which *specific* resource appears in game is still the exe's call (terrain/latitude eligibility beyond the water-only proxy).
+- Stub lesson: `CyPythonMgr().allowDefaultImpl()` is attribute-then-call; the `Dummy` needed `__getattr__` as well as `__call__`.
+
+## 2026-12-27 (morning) — CLI, option split, shapes, outposts
 
 - CLI: `--width/--height` → `--size duel|tiny|small|standard|large|huge` (BTS grids 56×36 … 128×80); `--teams` now optional, defaults to `--players`.
 - Isles moved to landmass index 8; stock Islands (index 4) restored: plate params `numContinents = numPlayers`, `numSeaPlates = numPlayers*6-1`, `hotspotsFrequency = 300`, `isolatedStarts = True` placement.
