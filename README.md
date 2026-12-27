@@ -1,35 +1,34 @@
 # civ4-maps
 
-Map scripts for Civilization IV: Beyond the Sword, built to play as islands
-locked away from your neighbours until Astronomy.
+A workspace for iterating on Civilization IV: Beyond the Sword map
+scripts: edit outside the game, check without launching it, deploy in
+one command, then verify in game.
 
-## TectonicsIsles
+## The loop
 
-A map script offering a ninth landmass option, **Isles**, alongside the
-stock choices:
+1. Edit a script in `maps/` (Civ4 embeds Python 2.4; nothing here
+   needs anything newer).
+2. `./preview.sh --size standard --players 6 --check` — renders the
+   generated map as ASCII in seconds, no game launch, with
+   map-specific invariant checks.
+3. `./deploy.sh` — syntax-gates every script and copies `maps/` into
+   the game's `PublicMaps` directory. The game directory is a deploy
+   target, never a workspace.
+4. Launch the game, generate the map, look at it, commit.
 
-- **One island per civilization** (or per team, if you play team games) —
-  no shared starts, no stranded civs on barren rocks.
-- **Islands spaced apart** by at least three ocean tiles, so nobody can
-  reach you before Astronomy.
-- **Outpost islands** scattered in between: tiny one-city bases with a
-  guaranteed seafood bonus, worth grabbing as you expand by sea.
-- Fair starts: every main island gets the same minimum size, scaled with
-  map size (bigger maps, bigger islands).
+`docs/engineering-log.md` records knobs and verification numbers,
+`docs/game-environment.md` the verified facts about the game's Python,
+`docs/adr/` the design decisions.
 
-The stock **Islands** option is still there, untouched.
+## Maps so far
 
-## Install
+- `TectonicsIsles.py` — a ninth landmass option, **Isles**: one island
+  per civilization, kept apart until Astronomy, with small one-city
+  outpost islands (guaranteed seafood) in between. The stock Islands
+  option stays stock.
+- Earlier forks of the stock Tectonics script from before the repo
+  existed.
 
-Copy `maps/TectonicsIsles.py` into your Beyond the Sword `PublicMaps`
-directory, e.g.
-
-    .../Sid Meier's Civilization 4/Beyond the Sword/PublicMaps/
-
-Then pick **TectonicsIsles** as the map script and **Isles** as the
-landmass type in custom game. Works with mods (tested with AdvCiv).
-
-## Development
-
-Scripts live in `maps/` with a local previewer and syntax gate — see
-`AGENTS.md` and `docs/engineering-log.md` if you want to tinker.
+To play, copy any `maps/*.py` into your Beyond the Sword `PublicMaps`
+directory and pick it in the custom game screen. Works under mods
+(tested with AdvCiv).
