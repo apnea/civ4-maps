@@ -8,7 +8,7 @@ Civ4: Beyond the Sword map scripts, developed outside the game and deployed into
 - `./check.sh` syntax-checks `maps/` with Python 2 in a container (the game embeds Python 2.4; Fedora has no python2 package).
 - `./deploy.sh` runs the check, then rsyncs `maps/` into the game's `PublicMaps` without `--delete`.
 - In-game verification: `~/.local/mybin/civ.sh` launches BTS with the AdvCiv mod; the custom-game map list reads the base `PublicMaps` even with the mod loaded. See `docs/game-environment.md` for verified facts about the game's Python and how to verify claims about it.
-- `./preview.sh --teams 6 --seed 7 --check` runs `tools/preview.py` locally (python:2.7 container, stubbed Civ4 interface): ASCII map plus Isles invariant checks, no game launch. In-game verification is still the gate before declaring a design done.
+- `./preview.sh --size standard --players 6 --check` runs `tools/preview.py` locally (python:2.7 container, stubbed Civ4 interface): ASCII map plus Isles invariant checks, no game launch. `--size` takes duel/tiny/small/standard/large/huge; `--teams` defaults to `--players`. In-game verification is still the gate before declaring a design done.
 
 ## Agent skills
 

@@ -17,6 +17,10 @@ import types
 
 PLOT_OCEAN, PLOT_LAND, PLOT_HILLS, PLOT_PEAK = 0, 1, 2, 3
 
+# Beyond the Sword's standard map grids.
+MAP_SIZES = {"duel": (56, 36), "tiny": (66, 42), "small": (80, 50),
+	"standard": (84, 52), "large": (92, 58), "huge": (128, 80)}
+
 # ---------------------------------------------------------------- stubs
 
 class Rand(object):
@@ -215,16 +219,31 @@ def centroidSpread(island, nIslands, w, h):
 def main():
 	p = optparse.OptionParser()
 	p.add_option("--script", default="TectonicsIsles")
-	p.add_option("--width", type="int", default=84)
-	p.add_option("--height", type="int", default=52)
+	p.add_option("--size", default="standard",
+		help="duel|tiny|small|standard|large|huge (or --width/--height)")
+	p.add_option("--width", type="int", default=None)
+	p.add_option("--height", type="int", default=None)
 	p.add_option("--players", type="int", default=6)
-	p.add_option("--teams", type="int", default=6)
+	p.add_option("--teams", type="int", default=None,
+		help="defaults to --players (solo: one team per civ)")
 	p.add_option("--landmass", type="int", default=4)
 	p.add_option("--aridity", type="int", default=1)
 	p.add_option("--seed", type="int", default=1)
 	p.add_option("--check", action="store_true", default=False)
 	p.add_option("--quiet", action="store_true", default=False)
 	opts, _ = p.parse_args()
+	if (opts.width is None) != (opts.height is None):
+		p.error("--width and --height go together, or use --size")
+	if (opts.width is not None) and "--size" in sys.argv:
+		p.error("use --size or --width/--height, not both")
+	if opts.width is None:
+		size = opts.size.lower()
+		if size not in MAP_SIZES:
+			p.error("unknown --size '%s' (known: %s)"
+				% (opts.size, ", ".join(sorted(MAP_SIZES))))
+		opts.width, opts.height = MAP_SIZES[size]
+	if opts.teams is None:
+		opts.teams = opts.players
 	if opts.players < opts.teams:
 		p.error("--players (%d) must be >= --teams (%d): every team needs at least one player"
 			% (opts.players, opts.teams))
