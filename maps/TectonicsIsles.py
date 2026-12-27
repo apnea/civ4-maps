@@ -622,6 +622,18 @@ class voronoiIslesMap(voronoiMap):
 		self.targetFactor = [0] * (numIslands+1)
 		for n in range(1, numIslands+1):
 			self.targetFactor[n] = 10 + self.dice.get(6,"isles island size")
+		# Shape character: each island grows along its own random axis,
+		# some roundish (low elongation), some stretched into
+		# peninsulas (high). Axes are one of the 8 compass directions.
+		self.elong = [0.0] * (numIslands+1)
+		self.axisX = [0.0] * (numIslands+1)
+		self.axisY = [0.0] * (numIslands+1)
+		axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
+		for n in range(1, numIslands+1):
+			self.elong[n] = 0.5 + self.dice.get(6,"isles elongation") * 0.5
+			ax, ay = axes[self.dice.get(8,"isles axis")]
+			self.axisX[n] = ax
+			self.axisY[n] = ay
 		# island[ i ] is the 1-based island id owning tile i, 0 for water.
 		self.island = [0] * (self.mapWidth*self.mapHeight)
 		self.sizes = [0] * (self.numIslands+1)
@@ -742,15 +754,38 @@ class voronoiIslesMap(voronoiMap):
 
 	def growOne(self,n):
 		# Claims are checked against the map as it stands, so islands
-		# that grow later in a round never violate separation.
+		# that grow later in a round never violate separation. Claims
+		# are weighted along the island's own growth axis, which is
+		# what gives the islands different silhouettes.
 		grown = 0
 		fresh = []
 		frontier = self.frontier[n]
 		while (len(frontier) > 0 and self.sizes[n] < self.target(n)):
-			pick = self.dice.get(len(frontier),"isles growth")
-			i = frontier[pick]
-			del frontier[pick]
-			if (self.island[i] != 0):
+			total = 0
+			weights = []
+			for idx in range(len(frontier)):
+				w = 0
+				if (self.island[frontier[idx]] == 0):
+					w = self.growthWeight(frontier[idx],n)
+				weights.append(w)
+				total += w
+			if (total == 0):
+				# Every queued tile is stale: clear the shared list in
+				# place (a rebinding here would orphan queued tiles).
+				del frontier[:]
+				break
+			roll = self.dice.get(total,"isles growth")
+			chosen = 0
+			for idx in range(len(frontier)):
+				roll = roll - weights[idx]
+				if (roll < 0):
+					chosen = idx
+					break
+			i = frontier[chosen]
+			del frontier[chosen]
+			# Occasionally postpone a shoreline claim for a ragged coast.
+			if (self.dice.get(12,"isles wobble") == 0):
+				fresh.append(i)
 				continue
 			if (self.claimable(i,n) == False):
 				continue
@@ -762,6 +797,24 @@ class voronoiIslesMap(voronoiMap):
 		for k in fresh:
 			frontier.append(k)
 		return grown
+
+	def growthWeight(self,i,n):
+		# Distance from the seed projected onto the island's growth
+		# axis: tiles out along the axis are claimed with the highest
+		# weight, tiles behind it with the lowest.
+		x = i % self.mapWidth
+		y = i / self.mapWidth
+		dx = x - self.seeds[n-1][0]
+		if (dx > self.mapWidth/2):
+			dx = dx - self.mapWidth
+		if (dx < -self.mapWidth/2):
+			dx = dx + self.mapWidth
+		dy = y - self.seeds[n-1][1]
+		dist = (dx*dx + dy*dy) ** 0.5 + 2.0
+		w = 1.0 + self.elong[n] * (self.axisX[n]*dx + self.axisY[n]*dy) / (2.0*dist)
+		if (w < 0.25):
+			w = 0.25
+		return int(w * 10)
 
 	def claimable(self,i,n):
 		# Bounded water BFS from i: false if another island's shore is
