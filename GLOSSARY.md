@@ -40,6 +40,10 @@ _Avoid_: distance, gap
 The smallest **island** a **team** can receive; scales with map surface so bigger maps give bigger islands.
 _Avoid_: target size (targets sit above this floor)
 
+**Outpost**:
+A small island (one city at most) scattered between the **islands** of an Isles map, carrying a seafood bonus so its city can grow; never a start.
+_Avoid_: island (that term is reserved for the per-team mains), rock, speck
+
 **Isles**:
 The landmass option — and the **variant** named after it — that enforces one **island** per **team** with **separation**. Stock Islands keeps stock behaviour everywhere.
 _Avoid_: Islands (the stock option; the strict one is Isles)

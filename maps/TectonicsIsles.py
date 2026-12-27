@@ -68,8 +68,10 @@
 # A ninth landmass option, "Isles", generates exactly one island per team.
 # Each island has at least islesMinIslandSize() tiles (scales with map
 # size) and islands are separated by at least ISLES_SEPARATION ocean
-# tiles, so teams cannot make contact before Astronomy. The stock
-# "Islands" option (and all other options) keep their original behaviour.
+# tiles, so teams cannot make contact before Astronomy. Small outpost
+# islands (one city at most) are scattered between them, each guaranteed
+# a seafood bonus so its city can grow. The stock "Islands" option (and
+# all other options) keep their original behaviour.
 # NOTE: The stock Islands option only PREFERRED empty islands when
 #       placing starts: plate counts approximate the civ count, plates
 #       merge during the simulation, there is no minimum island size and
@@ -99,6 +101,10 @@ ISLES_MIN_SIZE = None
 
 # Team id -> island area id, built on the first findStartingPlot call.
 ISLES_AREA_OF = None
+
+# Seed coordinates of the outpost islands, published by the generator
+# and consumed by addBonusType to give each outpost seafood.
+ISLES_OUTPOST_SEEDS = []
 
 def islesMinIslandSize():
 	"Minimum island size: surface/200 (about 10 tiny, 22 standard, 51 huge)."
@@ -202,6 +208,32 @@ def addFeatures():
 	featuregen.addFeatures()
 	return 0
 
+def islesOutpostSeafood(iBonusType):
+	'Give every outpost island without one a seafood bonus in its shallows.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	iW = map.getGridWidth()
+	iH = map.getGridHeight()
+	for seed in ISLES_OUTPOST_SEEDS:
+		cx, cy = seed[0], seed[1]
+		candidates = []
+		served = 0
+		for x in range(cx-2, cx+3):
+			xx = x % iW
+			for y in range(cy-2, cy+3):
+				if (y < 0 or y >= iH):
+					continue
+				p = map.plot(xx, y)
+				if (p.getBonusType(-1) != -1):
+					served = 1
+				elif (p.isWater() and p.canHaveBonus(iBonusType, False)):
+					candidates.append(p)
+		if (served or len(candidates) == 0):
+			continue
+		pick = dice.get(len(candidates),"isles outpost seafood")
+		candidates[pick].setBonusType(iBonusType)
+
 def addBonusType(argsList):
 	'This function is called by the game for each bonus type and places it.'
 	'We will let the default placer run, then add a few extras of our own.'
@@ -209,6 +241,18 @@ def addBonusType(argsList):
 	gc = CyGlobalContext()
 	map = CyMap()
 	dice = gc.getGame().getMapRand()
+
+	# Isles: outposts need a sea resource to be worth settling. The
+	# first seafood type processed claims the shallows of any outpost
+	# that has no bonus yet; later types skip outposts already served.
+	if (CyMap().getCustomMapOption(0) == 8):
+		seafood = [
+			gc.getInfoTypeForString("BONUS_FISH"),
+			gc.getInfoTypeForString("BONUS_CLAM"),
+			gc.getInfoTypeForString("BONUS_CRAB"),
+		]
+		if (iBonusType in seafood):
+			islesOutpostSeafood(iBonusType)
 
 	# Let the game place its default bonuses for this type first.
 	CyPythonMgr().allowDefaultImpl()
@@ -625,18 +669,19 @@ class voronoiIslesMap(voronoiMap):
 		# Shape character: each island grows along its own random axis,
 		# some roundish (low elongation), some stretched into
 		# peninsulas (high). Axes are one of the 8 compass directions.
-		self.elong = [0.0] * (numIslands+1)
-		self.axisX = [0.0] * (numIslands+1)
-		self.axisY = [0.0] * (numIslands+1)
+		self.elong = [0.0] * (numIslands*2 + 1)
+		self.axisX = [0.0] * (numIslands*2 + 1)
+		self.axisY = [0.0] * (numIslands*2 + 1)
 		axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
-		for n in range(1, numIslands+1):
+		for n in range(1, numIslands*2 + 1):
 			self.elong[n] = 0.5 + self.dice.get(6,"isles elongation") * 0.5
 			ax, ay = axes[self.dice.get(8,"isles axis")]
 			self.axisX[n] = ax
 			self.axisY[n] = ay
 		# island[ i ] is the 1-based island id owning tile i, 0 for water.
+		# Ids above numIslands are outposts.
 		self.island = [0] * (self.mapWidth*self.mapHeight)
-		self.sizes = [0] * (self.numIslands+1)
+		self.sizes = [0] * (self.numIslands*2 + 1)
 		self.frontier = {}
 
 	def target(self,n):
@@ -645,6 +690,8 @@ class voronoiIslesMap(voronoiMap):
 	def generate(self):
 		self.sowIslands()
 		self.growIslands()
+		self.sowOutposts()
+		self.growOutposts()
 		self.shapeIslands()
 		return self.plotTypes
 
@@ -739,7 +786,7 @@ class voronoiIslesMap(voronoiMap):
 				pick = self.dice.get(len(order),"isles grow order")
 				n = order[pick]
 				del order[pick]
-				grown += self.growOne(n)
+				grown += self.growOne(n,self.target(n))
 			if (grown == 0):
 				# Either the size target shrank the map's budget or the
 				# geometry is saturated. Relax the target in 20% steps;
@@ -752,7 +799,7 @@ class voronoiIslesMap(voronoiMap):
 				if (self.relaxes >= 8):
 					break # separation-locked; placement will cope
 
-	def growOne(self,n):
+	def growOne(self,n,target):
 		# Claims are checked against the map as it stands, so islands
 		# that grow later in a round never violate separation. Claims
 		# are weighted along the island's own growth axis, which is
@@ -760,7 +807,7 @@ class voronoiIslesMap(voronoiMap):
 		grown = 0
 		fresh = []
 		frontier = self.frontier[n]
-		while (len(frontier) > 0 and self.sizes[n] < self.target(n)):
+		while (len(frontier) > 0 and self.sizes[n] < target):
 			total = 0
 			weights = []
 			for idx in range(len(frontier)):
@@ -838,9 +885,49 @@ class voronoiIslesMap(voronoiMap):
 			steps += 1
 		return True
 
+	def sowOutposts(self):
+		# Small outpost islands between the mains: room for at most one
+		# city, kept as far from every existing island as possible.
+		for n in range(1, self.numIslands+1):
+			best = None
+			bestDist = -1
+			for tries in range(40):
+				x = self.dice.get(self.mapWidth,"isles outpost x")
+				y = self.dice.get(self.mapHeight,"isles outpost y")
+				if (y <= self.mapHeight/8 or y >= self.mapHeight*7/8):
+					continue
+				d = self.seedDist(x,y)
+				if (d > bestDist):
+					bestDist = d
+					best = [x,y]
+			if (best is None):
+				continue
+			nid = self.numIslands + n
+			self.seeds.append(best)
+			i = best[0] + best[1]*self.mapWidth
+			self.island[i] = nid
+			self.sizes[nid] = 1
+			self.frontier[nid] = self.neighbours(i)
+
+	def growOutposts(self):
+		# Grow each outpost to a small fixed target (5-9 tiles: one
+		# city and its land). Prune islets too small to settle.
+		global ISLES_OUTPOST_SEEDS
+		for n in range(1, self.numIslands+1):
+			nid = self.numIslands + n
+			outpostTarget = 5 + self.dice.get(5,"isles outpost size")
+			self.growOne(nid,outpostTarget)
+			if (self.sizes[nid] < 4):
+				for i in range(self.mapWidth*self.mapHeight):
+					if (self.island[i] == nid):
+						self.island[i] = 0
+				self.sizes[nid] = 0
+			else:
+				ISLES_OUTPOST_SEEDS.append(self.seeds[nid-1])
+
 	def shapeIslands(self):
 		# Coastal ring is flat land; the core is mostly land with
-		# scattered hills and the occasional peak.
+		# scattered hills and the occasional peak. Outposts stay flat.
 		for i in range(self.mapWidth*self.mapHeight):
 			if (self.island[i] == 0):
 				continue
@@ -848,7 +935,7 @@ class voronoiIslesMap(voronoiMap):
 			for k in self.neighbours(i):
 				if (self.island[k] == 0):
 					coast = True
-			if (coast):
+			if (coast or self.island[i] > self.numIslands):
 				self.heightMap[i] = self.landAltitude + 1
 			elif (self.dice.get(25,"isles peak") == 0):
 				self.heightMap[i] = self.peakAltitude + 1

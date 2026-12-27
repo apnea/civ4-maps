@@ -275,17 +275,31 @@ def main():
 		for i in range(opts.width * opts.height):
 			if island[i] != 0:
 				sizes[island[i]] = sizes.get(island[i], 0) + 1
-		print "islands: %d (expected %d), min target %s" % (
-			n, opts.teams, minSize)
-		print "island sizes: %s" % sorted(sizes.values())
-		if n != opts.teams:
-			print "FAIL: island count %d != team count %d" % (n, opts.teams)
+		main_sizes = []
+		out_sizes = []
+		for key in sorted(sizes.keys()):
+			if minSize is not None and sizes[key] >= minSize:
+				main_sizes.append(sizes[key])
+			else:
+				out_sizes.append(sizes[key])
+		print "islands: %d main (expected %d) + %d outposts, min target %s" % (
+			len(main_sizes), opts.teams, len(out_sizes), minSize)
+		print "main sizes: %s" % main_sizes
+		print "outpost sizes: %s" % out_sizes
+		if len(main_sizes) != opts.teams:
+			print "FAIL: island count %d != team count %d" % (
+				len(main_sizes), opts.teams)
 			fails += 1
 		if minSize is not None:
-			short = [s for s in sorted(sizes.values()) if s < minSize]
+			short = [s for s in main_sizes if s < minSize]
 			if short:
 				print "FAIL: islands below minimum size %d: %s" % (minSize, short)
 				fails += 1
+		if out_sizes and min(out_sizes) < 3:
+			print "FAIL: outpost islet too small to settle: %s" % out_sizes
+			fails += 1
+		if opts.teams >= 2 and len(out_sizes) == 0:
+			print "WARN: no outpost islands generated"
 		gap = minSeparation(plotTypes, island, n, opts.width, opts.height,
 			3)
 		if gap is None:
