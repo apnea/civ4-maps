@@ -669,11 +669,11 @@ class voronoiIslesMap(voronoiMap):
 		# Shape character: each island grows along its own random axis,
 		# some roundish (low elongation), some stretched into
 		# peninsulas (high). Axes are one of the 8 compass directions.
-		self.elong = [0.0] * (numIslands*2 + 1)
-		self.axisX = [0.0] * (numIslands*2 + 1)
-		self.axisY = [0.0] * (numIslands*2 + 1)
+		self.elong = [0.0] * (numIslands*3 + 1)
+		self.axisX = [0.0] * (numIslands*3 + 1)
+		self.axisY = [0.0] * (numIslands*3 + 1)
 		axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
-		for n in range(1, numIslands*2 + 1):
+		for n in range(1, numIslands*3 + 1):
 			self.elong[n] = 0.5 + self.dice.get(6,"isles elongation") * 0.5
 			ax, ay = axes[self.dice.get(8,"isles axis")]
 			self.axisX[n] = ax
@@ -681,7 +681,7 @@ class voronoiIslesMap(voronoiMap):
 		# island[ i ] is the 1-based island id owning tile i, 0 for water.
 		# Ids above numIslands are outposts.
 		self.island = [0] * (self.mapWidth*self.mapHeight)
-		self.sizes = [0] * (self.numIslands*2 + 1)
+		self.sizes = [0] * (self.numIslands*3 + 1)
 		self.frontier = {}
 
 	def target(self,n):
@@ -888,7 +888,9 @@ class voronoiIslesMap(voronoiMap):
 	def sowOutposts(self):
 		# Small outpost islands between the mains: room for at most one
 		# city, kept as far from every existing island as possible.
-		for n in range(1, self.numIslands+1):
+		# Three outposts are attempted per two mains.
+		numOutposts = self.numIslands + self.numIslands/2
+		for n in range(1, numOutposts+1):
 			best = None
 			bestDist = -1
 			for tries in range(40):
@@ -910,14 +912,15 @@ class voronoiIslesMap(voronoiMap):
 			self.frontier[nid] = self.neighbours(i)
 
 	def growOutposts(self):
-		# Grow each outpost to a small fixed target (5-9 tiles: one
-		# city and its land). Prune islets too small to settle.
+		# Grow each outpost to a small fixed target (3-4 tiles: a city
+		# and a little land). Prune islets too small to settle.
 		global ISLES_OUTPOST_SEEDS
-		for n in range(1, self.numIslands+1):
+		numOutposts = self.numIslands + self.numIslands/2
+		for n in range(1, numOutposts+1):
 			nid = self.numIslands + n
-			outpostTarget = 5 + self.dice.get(5,"isles outpost size")
+			outpostTarget = 3 + self.dice.get(2,"isles outpost size")
 			self.growOne(nid,outpostTarget)
-			if (self.sizes[nid] < 4):
+			if (self.sizes[nid] < 2):
 				for i in range(self.mapWidth*self.mapHeight):
 					if (self.island[i] == nid):
 						self.island[i] = 0

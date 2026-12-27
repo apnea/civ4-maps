@@ -295,7 +295,7 @@ def main():
 			if short:
 				print "FAIL: islands below minimum size %d: %s" % (minSize, short)
 				fails += 1
-		if out_sizes and min(out_sizes) < 3:
+		if out_sizes and min(out_sizes) < 2:
 			print "FAIL: outpost islet too small to settle: %s" % out_sizes
 			fails += 1
 		if opts.teams >= 2 and len(out_sizes) == 0:
