@@ -20,6 +20,20 @@ one command, then verify in game.
 4. Launch the game, generate the map, look at it, commit. A few 2.4
    quirks only surface in game, which is what step 4 is for.
 
+## Platform
+
+Built on Linux with the game installed through Wine. Dependencies:
+
+- **Docker** — the syntax gate and previewer run Python 2.7 in a
+  container as a stand-in for the game's Python 2.4.
+- **bash + rsync** — for `deploy.sh`.
+- **A Wine-installed game** — `deploy.sh` copies into the default
+  prefix's `PublicMaps`; point it anywhere else (a Windows install
+  path, for example) with `CIV4_PUBLICMAPS=/path/to/PublicMaps`.
+
+Windows is untested: the Docker-based steps should work under Docker
+Desktop or WSL2, with paths adjusted accordingly.
+
 `docs/engineering-log.md` records knobs and verification numbers,
 `docs/game-environment.md` the verified facts about the game's Python,
 `docs/adr/` the design decisions.

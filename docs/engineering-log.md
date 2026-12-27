@@ -27,4 +27,7 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - Bugs and lessons:
   - `frontier = []` inside `growOne` rebound the local and orphaned queued tiles — islands froze short and the relax loop masked it as smaller targets. Fixed with `del frontier[:]`. Caught by noticing island sizes drop, not by the checker.
   - Wrong theory shipped: stock `true`/`false` looked like undefined names (NameError → silent exe fallback), but Boreal.py/Terra.py prove the exe injects them. Recorded in `docs/game-environment.md`.
+- Bugs and lessons:
+  - `./deploy.sh | tail -2` swallowed deploy.sh's exit code — the pipeline masked a broken script while the pre-commit hook's output looked like deploy output. Gate on bare commands or `set -o pipefail`.
+  - An apostrophe inside a `${VAR:-word}` default (`Sid Meier's`) breaks bash quote pairing: bash hunts the matching quote to EOF (parse error at the expansion line). Fix: assign the default to its own variable first.
 - Pipeline gotchas: container mounts need `:z` on SELinux (Fedora); rsync needs `-r` for directory sources; `canHaveBonus(type, False)` + `setBonusType` is the bonus placement pattern.

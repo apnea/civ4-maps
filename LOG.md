@@ -13,7 +13,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 - 11:45 — **Request:** split the design log (journal vs engineering). **Done:** this file + `docs/engineering-log.md`.
 - 11:55 — **Request:** brief player-facing README. **Done:** `README.md` (what Isles offers, install, works with AdvCiv). (`7a1f8c7`)
 - 12:00 — **Correction:** README should present the repo as a framework for iterating on map designs; TectonicsIsles is one outcome. **Done:** README rewritten around the loop. (`645409f`)
-- 12:10 — **Correction:** README should explain the check system itself — Python 2.7 in Docker as proxy for the game's 2.4 — not a vague parenthetical. **Done:** loop steps rewritten around the container gate.
+- 12:10 — **Correction:** README should explain the check system itself — Python 2.7 in Docker as proxy for the game's 2.4 — not a vague parenthetical. **Done:** loop steps rewritten around the container gate. (`ffacdd3`)
+- 12:20 — **Request:** document that this is Linux-designed, and the full dependency list (wine path beyond Docker). **Done:** Platform section in README; `deploy.sh` target now overridable via `CIV4_PUBLICMAPS`. First version broke bash (apostrophe in expansion default), commit amended with fix + verification.
 
 ## 2026-12-26 (late)
 

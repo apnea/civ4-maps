@@ -7,7 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PUBMAPS="$HOME/.wine/drive_c/Program Files (x86)/Firaxis Games/Sid Meier's Civilization 4/Beyond the Sword/PublicMaps"
+# NB: the default is assigned separately because an apostrophe inside
+# a ${VAR:-word} expansion word breaks bash's quote pairing.
+DEFAULT_PUBMAPS="$HOME/.wine/drive_c/Program Files (x86)/Firaxis Games/Sid Meier's Civilization 4/Beyond the Sword/PublicMaps"
+PUBMAPS="${CIV4_PUBLICMAPS:-$DEFAULT_PUBMAPS}"
 
 ./check.sh
 
