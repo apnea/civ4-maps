@@ -11,6 +11,7 @@ One section per session; one entry per turn: time, request, what was done, commi
 - 11:28 — **Request:** smaller and more outposts. **Done:** 3–4 tiles, three attempted per two mains. (`1bf2b84`)
 - 11:35 — **Request:** session record file. **Done:** design log created, AGENTS.md rule added. (`24f67a4`)
 - 11:45 — **Request:** split the design log (journal vs engineering). **Done:** this file + `docs/engineering-log.md`.
+- 11:55 — **Request:** brief player-facing README. **Done:** `README.md` (what Isles offers, install, works with AdvCiv).
 
 ## 2026-12-26 (late)
 
