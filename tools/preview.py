@@ -28,7 +28,9 @@ MAP_SIZES = {"duel": (56, 36), "tiny": (66, 42), "small": (80, 50),
 BONUS_IDS = {"BONUS_FISH": 101, "BONUS_CLAM": 102, "BONUS_CRAB": 103,
 	"BONUS_DYE": 201, "BONUS_INCENSE": 202, "BONUS_SILK": 203,
 	"BONUS_SPICES": 204, "BONUS_WINE": 205, "BONUS_SUGAR": 206,
-	"BONUS_FUR": 207, "BONUS_IVORY": 208, "BONUS_DEER": 209}
+	"BONUS_FUR": 207, "BONUS_IVORY": 208, "BONUS_DEER": 209,
+	"BONUS_GOLD": 210, "BONUS_SILVER": 211, "BONUS_GEMS": 212,
+	"BONUS_STONE": 213, "BONUS_MARBLE": 214}
 FEATURE_IDS = {"FEATURE_FOREST": 301, "FEATURE_JUNGLE": 302}
 TERRAIN_IDS = {"TERRAIN_GRASS": 400, "TERRAIN_PLAINS": 403,
 	"TERRAIN_TUNDRA": 401, "TERRAIN_SNOW": 402, "TERRAIN_DESERT": 404}
@@ -59,10 +61,12 @@ class PlayerStub(object):
 		return self.i * self.game.teams // self.game.players
 
 class PlotStub(object):
-	def __init__(self, x, y, water, area, terrain):
+	def __init__(self, x, y, water, area, terrain, hill, peak):
 		self.water = water
 		self.area = area
 		self.terrain = terrain
+		self.hill = hill
+		self.peak = peak
 		self.bonus = -1
 		self.feature = -1
 	def isWater(self):
@@ -82,28 +86,40 @@ class PlotStub(object):
 			return False
 		if self.water:
 			return btype in SEAFOOD_IDS
-		# Terrain/feature gates mirror the stock CIV4BonusInfos.xml:
-		if btype == 201: # dye: jungle on grass
+		if self.peak:
+			return False # nothing on peaks, like the exe
+		# Terrain/feature/hill gates mirror the stock CIV4BonusInfos.xml:
+		if btype == 201: # dye: jungle on grass, flat
 			return self.terrain == 400 and self.feature == 302
 		if btype == 202: # incense: desert only; the stub has no desert
 			return False
-		if btype == 203: # silk: forest on grass or plains
+		if btype == 203: # silk: forest on grass or plains, flat
 			return self.terrain in (400, 403) and self.feature == 301
 		if btype == 204: # spices: forest or jungle on grass or plains
 			return self.terrain in (400, 403) and self.feature in (301, 302)
 		if btype == 205: # wine: plains
 			return self.terrain == 403
-		if btype == 206: # sugar: jungle on grass
+		if btype == 206: # sugar: jungle on grass, flat
 			return self.terrain == 400 and self.feature == 302
 		if btype == 207: # fur: tundra or snow forest
 			return self.terrain in (401, 402) and self.feature == 301
-		if btype == 208: # ivory: jungle on grass
-			return self.terrain == 400 and self.feature == 302
+		if btype == 208: # ivory: jungle on plains, flat
+			return self.terrain == 403 and self.feature == 302
 		if btype == 209: # deer: tundra forest
 			return self.terrain == 401 and self.feature == 301
-		# Anything unmodelled (minerals, seafood on land, ...) never
-		# passes in the stub: only the script's own placement paths use
-		# these gates.
+		if btype == 210: # gold: plains or desert hills
+			return self.terrain in (403, 404) and self.hill
+		if btype == 211: # silver: tundra or snow hills
+			return self.terrain in (401, 402) and self.hill
+		if btype == 212: # gems: jungle on grass hills
+			return self.terrain == 400 and self.feature == 302 and self.hill
+		if btype == 213: # stone: plains or desert, hill or flat
+			return self.terrain in (403, 404)
+		if btype == 214: # marble: plains, tundra or snow, hill or flat
+			return self.terrain in (403, 401, 402)
+		# Anything unmodelled (seafood on land, ...) never passes in
+		# the stub: only the script's own placement paths use these
+		# gates.
 		return False
 	def setBonusType(self, btype):
 		self.bonus = btype
@@ -172,8 +188,10 @@ class MapStub(object):
 					terrain = 403
 				else:
 					terrain = 400
+				kind = plotTypes[i]
 				self.plots[(x, y)] = PlotStub(x, y,
-					plotTypes[i] == PLOT_OCEAN, label[i], terrain)
+					kind == PLOT_OCEAN, label[i], terrain,
+					kind == PLOT_HILLS, kind == PLOT_PEAK)
 	def recalculateAreas(self):
 		pass # areas are fixed when plots are built
 	def plot(self, x, y):
@@ -476,14 +494,22 @@ def main():
 		# copy. Deer/fur are cold-gated: they are required only where
 		# isles have tundra/snow ground.
 		coldNames = {207: "fur (cold)", 209: "deer (cold)"}
+		mineralNames = {210: "gold", 211: "silver", 212: "gems",
+			213: "stone", 214: "marble"}
 		lux = []
+		names = {}
 		for name, btype in BONUS_IDS.items():
-			if 200 <= btype < 300 and btype not in coldNames:
+			if 200 <= btype < 300 and btype not in coldNames and btype not in mineralNames:
 				lux.append((btype, name[6:].lower()))
+			if btype >= 200:
+				names[btype] = name[6:].lower()
+		names.update(coldNames)
+		names.update(mineralNames)
 		lux.sort()
 		areaTiles = {}
 		coldTiles = {}
 		tundraTiles = {}
+		hillTiles = {}
 		perArea = {}
 		totals = {}
 		for p in gc.map.plots.values():
@@ -491,6 +517,8 @@ def main():
 				continue
 			a = p.getArea()
 			areaTiles[a] = areaTiles.get(a, 0) + 1
+			if p.hill:
+				hillTiles[a] = hillTiles.get(a, 0) + 1
 			if p.terrain == 401:
 				tundraTiles[a] = tundraTiles.get(a, 0) + 1
 			if p.terrain in (401, 402):
@@ -508,13 +536,13 @@ def main():
 		for p in gc.map.plots.values():
 			if not p.isWater():
 				terrainCount[p.terrain] = terrainCount.get(p.terrain, 0) + 1
-		names = dict(lux)
-		names.update(coldNames)
 		loneFixable = []
 		loneStuck = []
 		for (b, a), c in perArea.items():
 			if c != 1:
 				continue
+			if b >= 210:
+				continue # mineral singles are intended, not trade goods
 			name = names[b]
 			main = areaTiles.get(a, 0) >= minSize
 			fixable = 0
@@ -554,7 +582,7 @@ def main():
 		carriedLux = len([b for b, _ in lux if b in totals])
 		print "luxuries: %d of %d types carried, %d main isle(s) with none" % (
 			carriedLux, len(lux), emptyMains)
-		report = lux + sorted(coldNames.items())
+		report = lux + sorted(coldNames.items()) + sorted(mineralNames.items())
 		for b, name in report:
 			hosts = []
 			for (bb, a) in perArea:
@@ -562,10 +590,50 @@ def main():
 					hosts.append(a)
 			print "  %-12s %2d copies on %d isle(s)" % (
 				name, totals.get(b, 0), len(hosts))
+		# Per-isle endowment: every main isle carries forge metals,
+		# wonder production and at least one luxury pair.
+		luxIds = [b for b, _ in lux] + coldNames.keys()
+		bareMain = 0
+		noMetal = 0
+		noConstr = 0
+		for a, t in areaTiles.items():
+			if t < minSize:
+				continue
+			luxCopies = 0
+			for b in luxIds:
+				luxCopies = luxCopies + perArea.get((b, a), 0)
+			if luxCopies < 2:
+				bareMain = bareMain + 1
+			met = 0
+			for b in mineralNames:
+				if b <= 212:
+					met = met + perArea.get((b, a), 0)
+			if met == 0 and hillTiles.get(a, 0) >= 2:
+				noMetal = noMetal + 1
+			con = perArea.get((213, a), 0) + perArea.get((214, a), 0)
+			if con == 0:
+				hostable = 0
+				for p in gc.map.plots.values():
+					if p.isWater() or p.getArea() != a:
+						continue
+					if p.getBonusType(-1) == -1 and (p.canHaveBonus(213, False) or p.canHaveBonus(214, False)):
+						hostable = 1
+						break
+				if hostable:
+					noConstr = noConstr + 1
+		if bareMain:
+			print "FAIL: %d main isle(s) without a luxury pair" % bareMain
+			fails += 1
+		if noMetal:
+			print "FAIL: %d main isle(s) without forge metals on their hills" % noMetal
+			fails += 1
+		if noConstr:
+			print "FAIL: %d main isle(s) without stone or marble despite valid ground" % noConstr
+			fails += 1
 		print "cold isles: %d" % len(coldIsles)
 		for a in sorted(coldIsles):
-			print "  cold isle area %d: %d cold (%d tundra), fur %d, deer %d" % (
-				a, coldTiles[a], tundraTiles.get(a, 0),
+			print "  cold isle area %d: %d cold (%d tundra, %d hills), fur %d, deer %d" % (
+				a, coldTiles[a], tundraTiles.get(a, 0), hillTiles.get(a, 0),
 				perArea.get((207, a), 0), perArea.get((209, a), 0))
 		if coldIsles:
 			# Cold isles earn their compensation pairs; both pairs only

@@ -123,12 +123,23 @@ ISLES_LUXURIES = [
 	"BONUS_WINE","BONUS_SUGAR","BONUS_IVORY",
 ]
 ISLES_LUXURY_IDS = None
+ISLES_LUX_PENDING = None
 
 # Cold-climate resources. Both are tundra/snow-gated in the XML (and
 # forest-gated), so only isles with cold ground can host them; the
 # balance pass seeds them there as the harsh climate's compensation.
 ISLES_COLD = ["BONUS_DEER","BONUS_FUR"]
 ISLES_COLD_IDS = None
+
+# Mineral endowment: forge metals and wonder production. Gold wants
+# plains/desert hills, silver tundra/snow hills, gems jungle-on-grass
+# hills; stone wants plains/desert, marble plains/tundra/snow (hills
+# or flat). The default placer shares by area size, so small isles
+# routinely ended up with none of these.
+ISLES_MINERALS = ["BONUS_GOLD","BONUS_SILVER","BONUS_GEMS"]
+ISLES_CONSTRUCTION = ["BONUS_STONE","BONUS_MARBLE"]
+ISLES_MINERAL_IDS = None
+ISLES_MINERAL_PENDING = None
 
 def islesColdTypes():
 	'Resolve the cold-resource bonus list to ids; unknown ids dropped.'
@@ -141,6 +152,19 @@ def islesColdTypes():
 			if (i != -1):
 				ISLES_COLD_IDS.append(i)
 	return ISLES_COLD_IDS
+
+def islesMineralTypes():
+	'Resolve the mineral bonus list to ids; unknown ids dropped.'
+	global ISLES_MINERAL_IDS, ISLES_MINERAL_PENDING
+	if (ISLES_MINERAL_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_MINERAL_IDS = []
+		for name in ISLES_MINERALS + ISLES_CONSTRUCTION:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_MINERAL_IDS.append(i)
+		ISLES_MINERAL_PENDING = list(ISLES_MINERAL_IDS)
+	return ISLES_MINERAL_IDS
 
 def islesForceFeature(iBonusType,p):
 	'Make iBonusType legal on p by planting a forest or jungle; the'
@@ -293,7 +317,7 @@ def islesOutpostSeafood(iBonusType):
 
 def islesLuxuryTypes():
 	'Resolve the luxury bonus list to ids; unknown types are dropped.'
-	global ISLES_LUXURY_IDS
+	global ISLES_LUXURY_IDS, ISLES_LUX_PENDING
 	if (ISLES_LUXURY_IDS is None):
 		gc = CyGlobalContext()
 		ISLES_LUXURY_IDS = []
@@ -301,6 +325,7 @@ def islesLuxuryTypes():
 			i = gc.getInfoTypeForString(name)
 			if (i != -1):
 				ISLES_LUXURY_IDS.append(i)
+		ISLES_LUX_PENDING = list(ISLES_LUXURY_IDS)
 	return ISLES_LUXURY_IDS
 
 def islesBalanceLuxury(iBonusType):
@@ -345,6 +370,15 @@ def islesBalanceLuxury(iBonusType):
 		for a in tiles.keys():
 			if (tiles[a] >= ISLES_MIN_SIZE):
 				mains.append(a)
+		# Flat tiles first: wine is the only luxury that can sit on
+		# hills, and the hill-gated forge metals need them more.
+		for lst in (eligible, openPlots):
+			for a in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[a]):
+					ranked.append((1 if p.hill else 0, i, p))
+				ranked.sort()
+				lst[a] = [p for rank,i,p in ranked]
 		return tiles, counts, eligible, openPlots, mains, luxAny
 
 	def placeOn(a,wanted):
@@ -370,9 +404,12 @@ def islesBalanceLuxury(iBonusType):
 	def placeOn(a,wanted,force):
 		'Place up to wanted copies in area a, planting features if no'
 		'plot is legal yet. Pops candidates so no plot is used twice.'
-		'An isle holds at most tiles/4 luxury copies (minimum one pair)'
+		'An isle holds at most tiles/3 luxury copies (minimum one pair)'
 		'so seeding cannot flood a small island; rule 1 outranks the'
+		'cap. A seeding that only got one of two copies is taken back,'
+		'because a lone luxury cannot be traded.'
 		placed = 0
+		placedPlots = []
 		cap = tiles.get(a,0) / 3
 		if (cap < 2):
 			cap = 2
@@ -381,6 +418,7 @@ def islesBalanceLuxury(iBonusType):
 				break
 			p = eligible[a].pop(0)
 			p.setBonusType(iBonusType)
+			placedPlots.append(p)
 			placed += 1
 			added[a] = added.get(a,0) + 1
 		while (placed < wanted and len(openPlots.get(a,[])) > 0):
@@ -392,8 +430,13 @@ def islesBalanceLuxury(iBonusType):
 			if (islesForceFeature(iBonusType,p) == False):
 				continue
 			p.setBonusType(iBonusType)
+			placedPlots.append(p)
 			placed += 1
 			added[a] = added.get(a,0) + 1
+		if (wanted >= 2 and placed == 1 and counts.get(a,0) - placed == 0):
+			for q in placedPlots:
+				q.setBonusType(-1)
+			placed = 0
 		counts[a] = counts.get(a,0) + placed
 		return placed
 
@@ -500,13 +543,23 @@ def islesBalanceCold(iBonusType):
 						legal.setdefault(a, []).append(p)
 					else:
 						openPlots.setdefault(a, []).append(p)
-		# Fur takes snow ground first, leaving tundra to deer.
+		# Fur takes snow ground first, leaving tundra to deer; both
+		# leave hill tiles for last - silver is hill-locked and deer
+		# and fur can sit on any cold tile.
 		if (iBonusType == eFur):
 			for lst in (legal, openPlots):
 				for a in lst.keys():
 					ranked = []
 					for i,p in enumerate(lst[a]):
 						ranked.append((0 if p.getTerrainType() == eSnow else 1, i, p))
+					ranked.sort()
+					lst[a] = [p for rank,i,p in ranked]
+		else:
+			for lst in (legal, openPlots):
+				for a in lst.keys():
+					ranked = []
+					for i,p in enumerate(lst[a]):
+						ranked.append((1 if p.hill else 0, i, p))
 					ranked.sort()
 					lst[a] = [p for rank,i,p in ranked]
 		return coldTiles, counts, legal, openPlots
@@ -533,9 +586,189 @@ def islesBalanceCold(iBonusType):
 			p.setBonusType(iBonusType)
 			have += 1
 
+def islesBalanceMinerals(iBonusType):
+	'Mineral endowment for main isles: a forge metal pair (gold,'
+	'silver or gems - whichever ground the isle fits) and a'
+	'construction pair (stone or marble). The default placer shares'
+	'by area size, so small isles routinely ended up with neither,'
+	'leaving them without forge-boosted tiles or wonder production.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	if (ISLES_MIN_SIZE is None):
+		return
+	metals = []
+	construction = []
+	for name in ISLES_MINERALS:
+		i = gc.getInfoTypeForString(name)
+		if (i != -1):
+			metals.append(i)
+	for name in ISLES_CONSTRUCTION:
+		i = gc.getInfoTypeForString(name)
+		if (i != -1):
+			construction.append(i)
+	if (iBonusType in metals):
+		group = metals
+	elif (iBonusType in construction):
+		group = construction
+	else:
+		return
+
+	def scan():
+		tiles = {}
+		groupCounts = {}
+		counts = {}
+		legal = {}
+		openPlots = {}
+		mains = []
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in group):
+					groupCounts[a] = groupCounts.get(a,0) + 1
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						legal.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		return tiles, groupCounts, counts, legal, openPlots, mains
+
+	tiles, groupCounts, counts, legal, openPlots, mains = scan()
+	for a in mains:
+		have = counts.get(a,0)
+		if (have >= 2):
+			continue
+		# Forge metals are interchangeable, so one endowed pair is
+		# enough; stone and marble serve different buildings and are
+		# each seeded on their own ground.
+		if (have == 0 and groupCounts.get(a,0) > 0 and group is metals):
+			continue
+		free = len(legal.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 1):
+			continue
+		# Best effort: place up to two, keep whatever ground allows -
+		# a single gold still carries the forge boost, so unlike the
+		# tradeable luxuries there is no pair-or-nothing rule here.
+		while (have < 2):
+			p = None
+			if (len(legal.get(a,[])) > 0):
+				p = legal[a].pop(0)
+			else:
+				for q in openPlots.get(a,[]):
+					if (islesForceFeature(iBonusType,q)):
+						p = q
+						break
+			if (p is None):
+				break
+			p.setBonusType(iBonusType)
+			have += 1
+
+def islesLuxuryCoordination():
+	'Final luxury pass: every main isle should hold at least four'
+	'copies - two tradeable pairs - of the happy luxuries. Isles that'
+	'ended up with a single type by dice get their endowment topped'
+	'up here, within the per-isle luxury capacity.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	if (ISLES_MIN_SIZE is None):
+		return
+	ids = islesLuxuryTypes()
+	if (len(ids) == 0):
+		return
+
+	def scan():
+		tiles = {}
+		luxTotal = {}
+		perType = {}
+		legal = {}
+		openPlots = {}
+		mains = []
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in ids):
+					luxTotal[a] = luxTotal.get(a,0) + 1
+					perType[(b,a)] = perType.get((b,a),0) + 1
+				elif (b == -1):
+					for t in ids:
+						if (p.canHaveBonus(t,False)):
+							legal.setdefault((t,a), []).append(p)
+						else:
+							openPlots.setdefault((t,a), []).append(p)
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		# Flat tiles first, as in the luxury pass: hills belong to the
+		# hill-gated forge metals when a type can use either.
+		for lst in (legal, openPlots):
+			for key in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[key]):
+					ranked.append((1 if p.hill else 0, i, p))
+				ranked.sort()
+				lst[key] = [p for rank,i,p in ranked]
+		return tiles, luxTotal, perType, legal, openPlots, mains
+
+	tiles, luxTotal, perType, legal, openPlots, mains = scan()
+	for a in mains:
+		total = luxTotal.get(a,0)
+		cap = tiles.get(a,0) / 3
+		if (cap < 2):
+			cap = 2
+		if (total >= 4 or total >= cap):
+			continue
+		order = ids[:]
+		for i in range(len(order)):
+			j = dice.get(len(order),"isles luxury fill order")
+			order[i], order[j] = order[j], order[i]
+		for t in order:
+			if (total >= 4 or total >= cap):
+				break
+			have = perType.get((t,a),0)
+			if (have >= 2):
+				continue
+			before = have
+			placedPlots = []
+			while (have < 2 and total < 4 and total < cap):
+				p = None
+				if (len(legal.get((t,a),[])) > 0):
+					p = legal[(t,a)].pop(0)
+				else:
+					for q in openPlots.get((t,a),[]):
+						if (islesForceFeature(t,q)):
+							p = q
+							break
+				if (p is None):
+					break
+				p.setBonusType(t)
+				placedPlots.append(p)
+				have += 1
+				total += 1
+			# Leave pairs or nothing behind, never a lone copy.
+			if (before == 0 and have == 1):
+				for q in placedPlots:
+					q.setBonusType(-1)
+				total = total - 1
+
 def addBonusType(argsList):
 	'This function is called by the game for each bonus type and places it.'
 	'We will let the default placer run, then add a few extras of our own.'
+	global ISLES_LUX_PENDING
 	[iBonusType] = argsList
 	gc = CyGlobalContext()
 	map = CyMap()
@@ -556,10 +789,14 @@ def addBonusType(argsList):
 	# Let the game place its default bonuses for this type first.
 	CyPythonMgr().allowDefaultImpl()
 
-	# Isles luxuries skip the random extras below: scattering lone
-	# copies map-wide is what made distribution uneven, and each
-	# islesBalanceLuxury pass places deliberately instead.
-	islesLux = ((CyMap().getCustomMapOption(0) == 8) and (iBonusType in islesLuxuryTypes()))
+	# Isles balanced types skip the random extras below: scattering
+	# lone copies map-wide is what made distribution uneven, and the
+	# deliberate passes place instead.
+	islesBalanced = False
+	if (CyMap().getCustomMapOption(0) == 8):
+		islesBalanced = ((iBonusType in islesLuxuryTypes())
+			or (iBonusType in islesColdTypes())
+			or (iBonusType in islesMineralTypes()))
 
 	# Now, let's add some more to increase the density!
 	# The number of extra bonuses will be proportional to map size.
@@ -575,7 +812,7 @@ def addBonusType(argsList):
 	numExtraToAdd = baseNum + randNum
 
 	# Now, place the extra bonuses
-	if (islesLux == False):
+	if (islesBalanced == False):
 		for i in range(numExtraToAdd):
 			# To prevent an infinite loop on a map with no valid plots,
 			# we will only try a certain number of times to find a spot.
@@ -595,10 +832,23 @@ def addBonusType(argsList):
 	# (extras are skipped for these types), so it sees this type's
 	# final placement and fixes absence, lone copies and lopsided
 	# island coverage.
-	if (islesLux):
-		islesBalanceLuxury(iBonusType)
-	elif (CyMap().getCustomMapOption(0) == 8 and iBonusType in islesColdTypes()):
-		islesBalanceCold(iBonusType)
+	# Isles balanced types: deliberate placement. The luxury pass also
+	# tracks progress; once every luxury type has run, the
+	# coordination pass tops up isles left with too little.
+	if (islesBalanced):
+		if (iBonusType in islesLuxuryTypes()):
+			islesBalanceLuxury(iBonusType)
+			if (iBonusType in ISLES_LUX_PENDING):
+				ISLES_LUX_PENDING.remove(iBonusType)
+			if (len(ISLES_LUX_PENDING) == 0):
+				islesLuxuryCoordination()
+				ISLES_LUX_PENDING = [-2] # fires once per generation
+		elif (iBonusType in islesColdTypes()):
+			islesBalanceCold(iBonusType)
+		elif (iBonusType in islesMineralTypes()):
+			if (iBonusType in ISLES_MINERAL_PENDING):
+				ISLES_MINERAL_PENDING.remove(iBonusType)
+			islesBalanceMinerals(iBonusType)
 
 	return None # We've handled this bonus type.
 
@@ -1522,6 +1772,27 @@ class voronoiIslesMap(voronoiMap):
 			if (self.island[i] > self.numIslands):
 				self.heightMap[i] = self.landAltitude + 1
 		self.createMap()
+		# Every main isle keeps at least two hill tiles: metals are
+		# hill-gated (gold/silver/gems), and a flat isle otherwise has
+		# no forge ground at all. Done on plot types after createMap,
+		# so the peak roll cannot eat the guaranteed hills.
+		for n in range(1, self.numIslands+1):
+			hills = 0
+			flat = []
+			for i in range(self.mapWidth*self.mapHeight):
+				if (self.island[i] != n):
+					continue
+				if (self.plotTypes[i] == PlotTypes.PLOT_HILLS):
+					hills += 1
+				elif (self.plotTypes[i] == PlotTypes.PLOT_LAND):
+					flat.append(i)
+			need = 2 - hills
+			for h in range(need):
+				if (len(flat) == 0):
+					break
+				i = flat[self.dice.get(len(flat),"isles rocky ground")]
+				flat.remove(i)
+				self.plotTypes[i] = PlotTypes.PLOT_HILLS
 
 class voronoiMediterraneanMap(voronoiMap):
 	def __init__(self,numPlayers):
@@ -1906,7 +2177,16 @@ class ClimateGenerator:
 		"returns a value in the range of 0-90 degrees"
 		if (CyMap().getCustomMapOption(0) == 5):         #  "Mediterranean"
 			return 65 - (40 * (self.mapHeight - iY) / self.mapHeight)
-		return self.map.plot(iX,iY).getLatitude()
+		lat = self.map.plot(iX,iY).getLatitude()
+		if (CyMap().getCustomMapOption(0) == 8):         #  "Isles"
+			# Polar push: the stock bands paint rim-latitude isles
+			# temperate (plains next to pack ice), so Isles amplifies
+			# latitude by a fifth - rim isles come out tundra and
+			# snow, with the cold-resource ground that belongs there.
+			lat = lat + lat / 5
+			if (lat > 90):
+				lat = 90
+		return lat
 
 	def generateTerrain(self):
 		self.blowWinds()

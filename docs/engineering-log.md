@@ -2,6 +2,20 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 (midday) — in-game report: starved polar isle
+
+- In-game huge/10-player report: northern isle had dye only, no gold/silver/gems/stone/marble, no tundra despite ice on the shore. XML ground truth (base Assets CIV4BonusInfos.xml): gold = plains/desert hills, silver = tundra/snow hills, gems = jungle-on-grass hills, stone = plains/desert (hill or flat), marble = plains/tundra/snow (hill or flat); wine carries lat 20-50, ivory 0-40, spices 0-60, deer 30-90 in the XML (exe canHaveBonus bounds these).
+- Climate: `ClimateGenerator.getLatitudeAtPlot` now amplifies Isles latitude by a fifth (`lat + lat/5`, cap 90) - rim isles come out tundra/snow instead of plains-next-to-pack-ice; temperate band mostly unchanged (60 deg amplified to 72 is the tundra onset). This is what makes deer/fur/silver ground exist where the rim seeded.
+- `islesBalanceMinerals(iBonusType)` over gold/silver/gems + stone/marble: per main isle, top up own singles and seed a pair when the group is absent (metals interchangeable - one pair satisfies the group; stone and marble seeded independently on their own ground). Best-effort: singles kept, no undo - a lone gold still carries the forge boost. Mains only. Extras skipped for these types like the luxuries.
+- `islesLuxuryCoordination()` fires after the last luxury type (pending-list trigger in `addBonusType`, `ISLES_LUX_PENDING` sentinel -1 refire guard): every main isle topped to >= 4 luxury copies within the tiles/3 cap, absent types in shuffled order, partial pairs undone.
+- Tile-competition fixes, all found via checker FAILs or debug prints:
+  - Cold pass now sorts candidate lists hills-last (fur snow-first, then non-hills) - deer/fur were consuming the hill tiles that hill-locked silver needs.
+  - Luxury scans sort flat-first for the same reason (wine is hill-legal and was squatting on gold's plains hills on seeds 2/6).
+  - Hill guarantee in `shapeIslands`: every main isle ends with >= 2 PLOT_HILLS tiles (applied after createMap so the 20% peak roll cannot eat them; pre-createMap height nudges sometimes became peaks and left flat polar isles with no forge ground at all).
+- Stub: hills/peaks modelled (`PlotStub.hill/peak`, peaks host nothing), five mineral gates added. Lesson: when gates became explicit, the stub's old permissive `return True` fall-through let seafood extras occupy land - fall-through is now False.
+- Verified: standard seeds 1-9, huge seeds 1+3, duel, tiny, large 12p/6t all PASS. Huge seed 1: gold 26 on 14 isles, silver on the tundra-hill isle, gems 6, stone 34 / marble 36 on 17/18 mains, deer/fur on 4-5 cold isles. Seed 4 rim map: silver 2 on the 19-tundra isle (0 hills -> 2 guaranteed -> silver pair).
+- In-game verify items: exe canHaveBonus MinLatitude/MaxLatitude enforcement (script relies on it to block implausible forced placements); AdvCiv bonus XML parity.
+
 ## 2026-12-29 — cold resources (deer, fur)
 
 - Complaint: deer and fur never appeared. XML ground truth (base Assets CIV4BonusInfos.xml): deer = tundra + forest only; fur = tundra/snow + forest; also wine = plains, incense = desert, dye/sugar/ivory = jungle-on-grass, silk = forest-on-grass/plains, spices = forest/jungle-on-grass/plains. Warm archipelago isles therefore have no legal ground for deer/fur at all.

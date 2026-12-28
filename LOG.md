@@ -4,6 +4,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
+- 11:50 — **In-game report (huge/10 players):** northern isle with dye only, no forge metals/stone/marble, no tundra despite pack ice. **Done:** Isles climate amplifies latitude ~20% (rim isles now genuinely tundra/snow); mineral endowment pass gives every main isle forge-metal and stone/marble pairs on fitting ground; luxury coordination tops any main isle to >= 4 copies; flat-first placement so wine never steals gold's hills, cold pass keeps off silver's hills; hill guarantee (>= 2 hill tiles per main); stub models hills/peaks + all gates. All batteries PASS (`<hash>`), docs next commit.
+
 - 09:30 — **Report:** no deer or fur anywhere; cold isles should get them on tundra as climate compensation. **Done:** cold-isle pass — isles with tundra/snow earn deer and fur pairs on their cold ground (forest planted on demand, terrain untouched); fur moved from the luxury pass; stub gained XML-faithful terrain/feature gates; fixed a stub leak where seafood extras occupied tundra and crowded out deer; checker requires cold pairs exactly where ground allows. All batteries PASS (`b24a2be`); ADR 0004 + logs in next commit.
 
 ## 2026-12-28
