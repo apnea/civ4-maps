@@ -4,7 +4,7 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-28
 
-- 14:05 — **Report:** islands still too similar in shape; missing the stock Islands realism. **Done:** islands now grow from 1-4 merging lobes (isthmus bridge if unfused), relief is a coast-distance height field with per-island ruggedness and rare interior lakes; caught + fixed an outpost-seed indexing bug the seafood check exposed on huge maps. (`813258b`)
+- 14:05 — **Report:** islands still too similar in shape; missing the stock Islands realism. **Done:** islands now grow from 1-4 merging lobes (isthmus bridge if unfused), relief is a coast-distance height field with per-island ruggedness and rare interior lakes; caught + fixed an outpost-seed indexing bug the seafood check exposed on huge maps. (`addfc7b`)
 - 11:20 — **Request:** Isles is boring — predictable island shapes, sizes, placement, and the strict one-civ-per-island rule; relax it and vary the islands like stock Islands, without unbalancing play. **Done:** size roll widened to 1.0–2.2x floor, coastal nibbling + spurs + per-island relief for shapes, looser seed spread, outposts 2–6 tiles; sharing added: island capacity (tiles/minSize, cap 2) seats a second team on big islands only. Approved choices: max 2 teams per island, 1.0–2.2x size spread. Verified standard/duel/tiny/huge batteries, all PASS (`abfc8ce`); docs in next commit.
 
 ## 2026-12-27
