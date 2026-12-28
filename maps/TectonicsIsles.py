@@ -65,21 +65,28 @@
 
 #-----------------------------------------------------------------------------
 # ISLES REWORK
-# A ninth landmass option, "Isles", generates exactly one island per team.
-# Each island has at least islesMinIslandSize() tiles (scales with map
-# size) and islands are separated by at least ISLES_SEPARATION ocean
-# tiles, so teams cannot make contact before Astronomy. Small outpost
-# islands (one city at most) are scattered between them, each guaranteed
-# a seafood bonus so its city can grow. The stock "Islands" option (and
-# all other options) keep their original behaviour.
+# A ninth landmass option, "Isles": a varied archipelago with hard
+# balance guarantees. Every team lands on an island holding at least
+# islesMinIslandSize() tiles per team (scales with map size), and all
+# islands are separated by at least ISLES_SEPARATION ocean tiles, so
+# teams cannot make contact before Astronomy. Above that floor the
+# generator deliberately varies: island sizes roll between 1x and 2.2x
+# the floor, shapes stretch, sprout peninsular spurs and get nibbled
+# into bays, and an island big enough for twice the floor may host a
+# second team at placement time (starts inside a shared island are
+# spaced by the exe's startingPlotRange, so they are never adjacent).
+# Small outpost islands (one city at most) are scattered between them,
+# each guaranteed a seafood bonus so its city can grow. The stock
+# "Islands" option (and all other options) keep their original
+# behaviour.
 # NOTE: The stock Islands option only PREFERRED empty islands when
 #       placing starts: plate counts approximate the civ count, plates
 #       merge during the simulation, there is no minimum island size and
-#       no separation rule. The Isles option replaces that soft
-#       behaviour with hard guarantees, enforced by the generator
-#       itself. The stock use of the exe's injected `true`/`false` names
-#       is rewritten as Python's True/False in this file (identical
-#       semantics).
+#       no separation rule. The Isles option keeps the guarantees but
+#       drops one-island-per-team uniformity: island capacity, not team
+#       count, decides who shares. The stock use of the exe's injected
+#       `true`/`false` names is rewritten as Python's True/False in
+#       this file (identical semantics).
 #-----------------------------------------------------------------------------
 
 from CvPythonExtensions import *
@@ -112,7 +119,7 @@ def islesMinIslandSize():
 	return map.getGridWidth() * map.getGridHeight() / 200
 
 def getDescription():
-	return "Tectonic Isles: one civilization per island"
+	return "Tectonic Isles: varied archipelago, one or two teams per island"
 
 def isAdvancedMap():
 	"This map should show up in simple mode"
@@ -649,7 +656,8 @@ class voronoiMap:
 		return 0
 
 class voronoiIslesMap(voronoiMap):
-	"Grows exactly numIslands islands, one per team, no merging."
+	"Grows exactly numIslands islands for numIslands teams; placement may"
+	" seat a second team on any island big enough for two. No merging."
 	def __init__(self,numIslands):
 		# A hotspot frequency larger than the map disables hotspots().
 		voronoiMap.__init__(self,numIslands,0,
@@ -661,23 +669,31 @@ class voronoiIslesMap(voronoiMap):
 		ISLES_MIN_SIZE = self.minSize
 		self.relaxes = 0
 		self.seeds = []
-		# Island targets sit above the guaranteed floor, with dice per
-		# island, so sizes and shapes vary while the floor still holds.
+		# Island targets sit above the guaranteed floor, with wide dice
+		# per island: 1.0x-2.2x the floor, so some islands are barely
+		# minimum while others are real continents relative to the rest,
+		# and every island above 2x can seat a second team at placement.
 		self.targetFactor = [0] * (numIslands+1)
 		for n in range(1, numIslands+1):
-			self.targetFactor[n] = 10 + self.dice.get(6,"isles island size")
+			self.targetFactor[n] = 10 + self.dice.get(12,"isles island size")
 		# Shape character: each island grows along its own random axis,
 		# some roundish (low elongation), some stretched into
 		# peninsulas (high). Axes are one of the 8 compass directions.
 		self.elong = [0.0] * (numIslands*3 + 1)
 		self.axisX = [0.0] * (numIslands*3 + 1)
 		self.axisY = [0.0] * (numIslands*3 + 1)
+		# The most stretched islands grow a peninsular spur past their
+		# target, giving them a tail the others lack.
+		self.spurExtra = [0] * (numIslands*3 + 1)
 		axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
 		for n in range(1, numIslands*3 + 1):
-			self.elong[n] = 0.5 + self.dice.get(6,"isles elongation") * 0.5
+			self.elong[n] = 0.5 + self.dice.get(8,"isles elongation") * 0.6
 			ax, ay = axes[self.dice.get(8,"isles axis")]
 			self.axisX[n] = ax
 			self.axisY[n] = ay
+		for n in range(1, numIslands+1):
+			if (self.elong[n] >= 3.0):
+				self.spurExtra[n] = self.minSize * self.dice.get(4,"isles spur") / 10
 		# island[ i ] is the 1-based island id owning tile i, 0 for water.
 		# Ids above numIslands are outposts.
 		self.island = [0] * (self.mapWidth*self.mapHeight)
@@ -690,6 +706,7 @@ class voronoiIslesMap(voronoiMap):
 	def generate(self):
 		self.sowIslands()
 		self.growIslands()
+		self.nibbleCoasts()
 		self.sowOutposts()
 		self.growOutposts()
 		self.shapeIslands()
@@ -714,7 +731,7 @@ class voronoiIslesMap(voronoiMap):
 				continue
 			best = None
 			bestDist = -1
-			for tries in range(40):
+			for tries in range(25):
 				x = self.dice.get(self.mapWidth,"isles x seed")
 				y = self.dice.get(self.mapHeight,"isles y seed")
 				if (y <= self.mapHeight/8 or y >= self.mapHeight*7/8):
@@ -723,7 +740,7 @@ class voronoiIslesMap(voronoiMap):
 				if (d > bestDist):
 					bestDist = d
 					best = [x,y]
-				if (d >= preferred):
+				if (d * 5 >= preferred * 4):
 					break # comfortably far: keep some randomness
 			if (best is None):
 				# Every draw landed in a pole band; take a middle row.
@@ -774,7 +791,7 @@ class voronoiIslesMap(voronoiMap):
 		while (True):
 			short = 0
 			for n in range(1,self.numIslands+1):
-				if (self.sizes[n] < self.target(n)):
+				if (self.sizes[n] < self.target(n) + self.spurExtra[n]):
 					short += 1
 			if (short == 0):
 				break
@@ -786,7 +803,7 @@ class voronoiIslesMap(voronoiMap):
 				pick = self.dice.get(len(order),"isles grow order")
 				n = order[pick]
 				del order[pick]
-				grown += self.growOne(n,self.target(n))
+				grown += self.growOne(n,self.target(n) + self.spurExtra[n])
 			if (grown == 0):
 				# Either the size target shrank the map's budget or the
 				# geometry is saturated. Relax the target in 20% steps;
@@ -831,7 +848,7 @@ class voronoiIslesMap(voronoiMap):
 			i = frontier[chosen]
 			del frontier[chosen]
 			# Occasionally postpone a shoreline claim for a ragged coast.
-			if (self.dice.get(12,"isles wobble") == 0):
+			if (self.dice.get(9,"isles wobble") == 0):
 				fresh.append(i)
 				continue
 			if (self.claimable(i,n) == False):
@@ -885,11 +902,62 @@ class voronoiIslesMap(voronoiMap):
 			steps += 1
 		return True
 
+	def nibbleCoasts(self):
+		# Eat scattered shore tiles into bays and inlets. Never below
+		# the island's target, and only when the remainder stays in one
+		# piece, so the size floor and connectivity survive erosion.
+		for n in range(1, self.numIslands+1):
+			tries = self.sizes[n] / 3
+			for t in range(tries):
+				if (self.sizes[n] <= self.target(n)):
+					break
+				tiles = []
+				for i in range(self.mapWidth*self.mapHeight):
+					if (self.island[i] != n):
+						continue
+					for k in self.neighbours(i):
+						if (self.island[k] == 0):
+							tiles.append(i)
+							break
+				if (len(tiles) == 0):
+					break
+				tile = tiles[self.dice.get(len(tiles),"isles nibble pick")]
+				if (self.staysConnected(tile,n)):
+					self.island[tile] = 0
+					self.sizes[n] -= 1
+
+	def staysConnected(self,tile,n):
+		# With tile removed, the rest of island n must still be one
+		# connected piece (wrap-x aware, 4-neighbours).
+		start = -1
+		for k in self.neighbours(tile):
+			if (self.island[k] == n):
+				start = k
+				break
+		if (start == -1):
+			# A lone tile: impossible for a multi-tile island, refused
+			# for safety rather than deleting a component.
+			return False
+		seen = {tile: True, start: True}
+		queue = [start]
+		count = 1
+		while (len(queue) > 0):
+			i = queue.pop()
+			for k in self.neighbours(i):
+				if (seen.has_key(k)):
+					continue
+				if (self.island[k] == n):
+					seen[k] = True
+					count += 1
+					queue.append(k)
+		return count == self.sizes[n] - 1
+
 	def sowOutposts(self):
 		# Small outpost islands between the mains: room for at most one
 		# city, kept as far from every existing island as possible.
-		# Three outposts are attempted per two mains.
-		numOutposts = self.numIslands + self.numIslands/2
+		# Three outposts are attempted per two mains, plus a random few.
+		self.numOutposts = self.numIslands + self.numIslands/2 + self.dice.get(1 + self.numIslands/3,"isles outpost count")
+		numOutposts = self.numOutposts
 		for n in range(1, numOutposts+1):
 			best = None
 			bestDist = -1
@@ -912,13 +980,14 @@ class voronoiIslesMap(voronoiMap):
 			self.frontier[nid] = self.neighbours(i)
 
 	def growOutposts(self):
-		# Grow each outpost to a small fixed target (3-4 tiles: a city
-		# and a little land). Prune islets too small to settle.
+		# Grow each outpost to a small random target (2-6 tiles: a city
+		# plus a little land, or barely a city at all). Prune islets too
+		# small to settle.
 		global ISLES_OUTPOST_SEEDS
-		numOutposts = self.numIslands + self.numIslands/2
+		numOutposts = self.numOutposts
 		for n in range(1, numOutposts+1):
 			nid = self.numIslands + n
-			outpostTarget = 3 + self.dice.get(2,"isles outpost size")
+			outpostTarget = 2 + self.dice.get(5,"isles outpost size")
 			self.growOne(nid,outpostTarget)
 			if (self.sizes[nid] < 2):
 				for i in range(self.mapWidth*self.mapHeight):
@@ -931,18 +1000,26 @@ class voronoiIslesMap(voronoiMap):
 	def shapeIslands(self):
 		# Coastal ring is flat land; the core is mostly land with
 		# scattered hills and the occasional peak. Outposts stay flat.
+		# Each main island rolls its own relief character, so some come
+		# out hilly and peaky, others nearly flat.
+		peakOneIn = [0] * (self.numIslands+1)
+		hillOneIn = [0] * (self.numIslands+1)
+		for n in range(1, self.numIslands+1):
+			peakOneIn[n] = 16 + self.dice.get(18,"isles relief peaks")
+			hillOneIn[n] = 2 + self.dice.get(3,"isles relief hills")
 		for i in range(self.mapWidth*self.mapHeight):
 			if (self.island[i] == 0):
 				continue
+			n = self.island[i]
 			coast = False
 			for k in self.neighbours(i):
 				if (self.island[k] == 0):
 					coast = True
-			if (coast or self.island[i] > self.numIslands):
+			if (coast or n > self.numIslands):
 				self.heightMap[i] = self.landAltitude + 1
-			elif (self.dice.get(25,"isles peak") == 0):
+			elif (self.dice.get(peakOneIn[n],"isles peak") == 0):
 				self.heightMap[i] = self.peakAltitude + 1
-			elif (self.dice.get(3,"isles hills") == 0):
+			elif (self.dice.get(hillOneIn[n],"isles hills") == 0):
 				self.heightMap[i] = self.hillAltitude + 1
 			else:
 				self.heightMap[i] = self.landAltitude + 1
@@ -1876,7 +1953,10 @@ def islesStartingPlot(playerID):
 	teamID = player.getTeam()
 	dice = gc.getGame().getMapRand()
 
-	# Plan once per generation: shuffled teams -> island areas.
+	# Plan once per generation: shuffled teams -> island areas. Capacity
+	# decides sharing: an island seats one team per full minimum-island
+	# size of land, at most two, so only genuinely big islands are
+	# shared and every team keeps its guaranteed floor of land.
 	global ISLES_AREA_OF
 	if (ISLES_AREA_OF is None):
 		islands = []
@@ -1893,7 +1973,7 @@ def islesStartingPlot(playerID):
 				team = other.getTeam()
 				if (team not in teams):
 					teams.append(team)
-		# Largest islands first.
+		# Largest islands first (used only by the stacking fallback).
 		ranked = []
 		for i in range(len(islands)):
 			ranked.append([0 - islands[i].getNumTiles(), i, islands[i]])
@@ -1901,21 +1981,31 @@ def islesStartingPlot(playerID):
 		sortedIslands = []
 		for entry in ranked:
 			sortedIslands.append(entry[2])
-		# Random teams, random island order: nobody can riggedraw picks.
-		for i in range(len(sortedIslands)):
-			j = dice.get(len(sortedIslands),"isles shuffle islands")
-			sortedIslands[i], sortedIslands[j] = sortedIslands[j], sortedIslands[i]
+		# Team slots: one per team's worth of land, capped at two per
+		# island so sharing stays a neighbour, never a crowd.
+		slots = []
+		for area in islands:
+			cap = area.getNumTiles() / ISLES_MIN_SIZE
+			if (cap > 2):
+				cap = 2
+			for s in range(cap):
+				slots.append(area)
+		# Random teams, random slots: nobody can riggedraw picks.
+		for i in range(len(slots)):
+			j = dice.get(len(slots),"isles shuffle slots")
+			slots[i], slots[j] = slots[j], slots[i]
 		for i in range(len(teams)):
 			j = dice.get(len(teams),"isles shuffle teams")
 			teams[i], teams[j] = teams[j], teams[i]
 		ISLES_AREA_OF = {}
-		if (len(sortedIslands) >= len(teams)):
+		if (len(slots) >= len(teams)):
 			for i in range(len(teams)):
-				ISLES_AREA_OF[teams[i]] = sortedIslands[i].getID()
+				ISLES_AREA_OF[teams[i]] = slots[i].getID()
 		else:
-			# The generator could not make one island per team (saturated
-			# map); stack surplus teams onto the largest islands.
-			NiTextOut("TectonicsIsles: not enough islands, stacking teams")
+			# The generator could not make room for every team
+			# (saturated map); stack surplus teams onto the largest
+			# islands.
+			NiTextOut("TectonicsIsles: not enough island capacity, stacking teams")
 			for i in range(len(teams)):
 				ISLES_AREA_OF[teams[i]] = sortedIslands[i % len(sortedIslands)].getID()
 

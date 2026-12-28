@@ -3,7 +3,8 @@
 
 Runs a map script's generatePlotTypes() against a stub of the Civ4
 Python interface, prints the result as ASCII, and (for the Isles
-landmass) checks the one-island-per-team invariants on the OUTPUT map.
+landmass) checks the capacity, size and separation invariants on the
+OUTPUT map.
 
 Usage, normally via preview.sh from the repo root:
   python tools/preview.py --script TectonicsIsles --landmass 4 \
@@ -316,9 +317,27 @@ def main():
 			len(main_sizes), opts.teams, len(out_sizes), minSize)
 		print "main sizes: %s" % main_sizes
 		print "outpost sizes: %s" % out_sizes
+		# Capacity: one team slot per full minimum-island size of land,
+		# capped at two teams per island, matching placement.
+		capacity = 0
+		shared_capable = 0
+		if minSize is not None:
+			for s in main_sizes:
+				cap = s / minSize
+				if cap > 2:
+					cap = 2
+				capacity += cap
+				if s >= 2 * minSize:
+					shared_capable += 1
+		print "capacity: %d team slots for %d teams (%d islands shared-capable)" % (
+			capacity, opts.teams, shared_capable)
 		if len(main_sizes) != opts.teams:
 			print "FAIL: island count %d != team count %d" % (
 				len(main_sizes), opts.teams)
+			fails += 1
+		if capacity < opts.teams:
+			print "FAIL: island capacity %d below team count %d (would stack teams)" % (
+				capacity, opts.teams)
 			fails += 1
 		if minSize is not None:
 			short = [s for s in main_sizes if s < minSize]
