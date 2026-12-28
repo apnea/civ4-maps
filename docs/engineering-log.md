@@ -2,6 +2,14 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 (afternoon) — broken dropdown: 2.4 syntax in game script
+
+- In-game report: after deploy, TectonicsIsles showed no custom-option dropdown (no map-variant chooser); other scripts fine. Root cause: four Python 2.5+ conditional expressions (`x if ... else y`, added in the sort keys of the cold/minerals rounds) - the game's Python 2.4 raises SyntaxError compiling the whole file, the exe silently falls back to a default map with no custom options. check.sh compiles with 2.7, which parses 2.5+ syntax fine: the documented blind spot, now bitten.
+- Fixed the four sites with explicit `rank` assignment (semantics identical); `tools/py24lint.py` added and wired into check.sh inside the container - greps maps/*.py for conditional expressions, `except ... as`, `with`, bytes literals, `0o` octal, dict/set comprehensions, non-ASCII (each previously a separate in-game failure or near-miss).
+- Verification round caught a real regression introduced by the syntax fix round's debugging: silver dropped to 0 everywhere. Debug prints in the silver pass showed legal=0 on the rim isle - the cold pass's fur sort (snow-first, no hill consideration) had consumed the 2 guaranteed hill tiles silver is hill-locked to. Combined sort now: hills-last primary, snow-first secondary. Silver 2 on the rim isle restored; full battery PASS.
+- deploy.sh: added comment documenting the deliberate absence of --times (fresh destination mtimes invalidate stale .pyc from earlier script versions).
+- Lesson: "parses under 2.7" is not a 2.4 guarantee; every new syntax form must be 2.4-era. The lint encodes the known list - extend it whenever a new construct is tempted.
+
 ## 2026-12-29 (midday) — in-game report: starved polar isle
 
 - In-game huge/10-player report: northern isle had dye only, no gold/silver/gems/stone/marble, no tundra despite ice on the shore. XML ground truth (base Assets CIV4BonusInfos.xml): gold = plains/desert hills, silver = tundra/snow hills, gems = jungle-on-grass hills, stone = plains/desert (hill or flat), marble = plains/tundra/snow (hill or flat); wine carries lat 20-50, ivory 0-40, spices 0-60, deer 30-90 in the XML (exe canHaveBonus bounds these).

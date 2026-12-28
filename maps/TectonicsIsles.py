@@ -376,7 +376,10 @@ def islesBalanceLuxury(iBonusType):
 			for a in lst.keys():
 				ranked = []
 				for i,p in enumerate(lst[a]):
-					ranked.append((1 if p.hill else 0, i, p))
+					rank = 0
+					if (p.hill):
+						rank = 1
+					ranked.append((rank, i, p))
 				ranked.sort()
 				lst[a] = [p for rank,i,p in ranked]
 		return tiles, counts, eligible, openPlots, mains, luxAny
@@ -546,22 +549,19 @@ def islesBalanceCold(iBonusType):
 		# Fur takes snow ground first, leaving tundra to deer; both
 		# leave hill tiles for last - silver is hill-locked and deer
 		# and fur can sit on any cold tile.
-		if (iBonusType == eFur):
-			for lst in (legal, openPlots):
-				for a in lst.keys():
-					ranked = []
-					for i,p in enumerate(lst[a]):
-						ranked.append((0 if p.getTerrainType() == eSnow else 1, i, p))
-					ranked.sort()
-					lst[a] = [p for rank,i,p in ranked]
-		else:
-			for lst in (legal, openPlots):
-				for a in lst.keys():
-					ranked = []
-					for i,p in enumerate(lst[a]):
-						ranked.append((1 if p.hill else 0, i, p))
-					ranked.sort()
-					lst[a] = [p for rank,i,p in ranked]
+		for lst in (legal, openPlots):
+			for a in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[a]):
+					rank = 1
+					snow = 1
+					if (iBonusType == eFur and p.getTerrainType() == eSnow):
+						snow = 0
+					if (p.hill):
+						rank = 2
+					ranked.append((rank, snow, i, p))
+				ranked.sort()
+				lst[a] = [p for rank,snow,i,p in ranked]
 		return coldTiles, counts, legal, openPlots
 
 	coldTiles, counts, legal, openPlots = coldScan()
@@ -719,7 +719,10 @@ def islesLuxuryCoordination():
 			for key in lst.keys():
 				ranked = []
 				for i,p in enumerate(lst[key]):
-					ranked.append((1 if p.hill else 0, i, p))
+					rank = 0
+					if (p.hill):
+						rank = 1
+					ranked.append((rank, i, p))
 				ranked.sort()
 				lst[key] = [p for rank,i,p in ranked]
 		return tiles, luxTotal, perType, legal, openPlots, mains

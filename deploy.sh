@@ -14,4 +14,6 @@ PUBMAPS="${CIV4_PUBLICMAPS:-$DEFAULT_PUBMAPS}"
 
 ./check.sh
 
+# No --times: fresh destination mtimes invalidate any stale .pyc the
+# game compiled from an earlier version of the script.
 rsync -r -v maps/ "$PUBMAPS/"

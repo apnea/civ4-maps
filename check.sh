@@ -2,11 +2,13 @@
 # Syntax-check every script in maps/ with Python 2 in a container.
 # Civ4 embeds Python 2.4 (python24.dll); python:2.7's parser accepts a
 # superset of 2.4 syntax, so this catches real syntax errors but could
-# let 2.7-only constructs through.
+# let 2.5+/2.7-only constructs through - tools/py24lint.py covers
+# those (a rejected map script loads as nothing in the game: no
+# custom-option dropdown, bland default map).
 set -euo pipefail
 cd "$(dirname "$0")"
 
-docker run --rm -i -v "$PWD/maps:/maps:ro,z" python:2.7 python2 - <<'EOF'
+docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:2.7 python2 - <<'EOF'
 import glob
 import py_compile
 import sys
@@ -22,4 +24,5 @@ for path in sorted(glob.glob('/maps/*.py')):
 
 sys.exit(1 if failed else 0)
 EOF
+docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:2.7 python /tools/py24lint.py
 echo "check: all map scripts parse"
