@@ -2,6 +2,12 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 (afternoon) — retro: final-gate tooling
+
+- Retro findings adopted: (1) `tools/gamelog.py` scans the game's PythonErr/PythonDbg logs for script failures, bookmarked per byte under `~/.local/state` so each run reports only new entries (`--all` scans history) — the dropdown failure had been sitting in PythonErr.log ("Failed to load python module TectonicsIsles") with nothing reading it; (2) `tools/battery.sh` runs the whole invariant matrix (standard seeds 1-9, huge seeds 1+3, duel, tiny, 12p/6t - 13 cases, one verdict) - ad-hoc preview loops had drifted, and the silver regression survived until a later round happened to re-run standard seed 4; (3) game-environment.md gained pointers for the bonus-gate XML (base install Assets/XML/Terrain/CIV4BonusInfos.xml; the BTS CustomAssets copy is a decoy) and CvMapGeneratorUtil.py's location (base Civ4 Assets/Python, not BTS's).
+- battery.sh bug lesson: `grep -q` under `set -o pipefail` fails the pipeline when printf gets SIGPIPE - a matched check read as FAIL. Use `case "$out" in *"check: PASS"*)`. Second bug: `cd "$(dirname "$0")"` landed in tools/, so ./preview.sh didn't exist - cd to the repo root.
+- Not adopted (recorded for later): checker-phase try/except to separate checker crashes from map failures; py24lint multi-line-ternary blind spot (documented in its docstring).
+
 ## 2026-12-29 (afternoon) — broken dropdown: 2.4 syntax in game script
 
 - In-game report: after deploy, TectonicsIsles showed no custom-option dropdown (no map-variant chooser); other scripts fine. Root cause: four Python 2.5+ conditional expressions (`x if ... else y`, added in the sort keys of the cold/minerals rounds) - the game's Python 2.4 raises SyntaxError compiling the whole file, the exe silently falls back to a default map with no custom options. check.sh compiles with 2.7, which parses 2.5+ syntax fine: the documented blind spot, now bitten.
