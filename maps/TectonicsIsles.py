@@ -669,6 +669,9 @@ class voronoiIslesMap(voronoiMap):
 		ISLES_MIN_SIZE = self.minSize
 		self.relaxes = 0
 		self.seeds = []
+		# Seed coordinate per outpost id; seeds[] itself holds every
+		# lobe, so it cannot be indexed by outpost id.
+		self.outpostSeed = {}
 		# Island targets sit above the guaranteed floor, with wide dice
 		# per island: 1.0x-2.2x the floor, so some islands are barely
 		# minimum while others are real continents relative to the rest,
@@ -676,23 +679,31 @@ class voronoiIslesMap(voronoiMap):
 		self.targetFactor = [0] * (numIslands+1)
 		for n in range(1, numIslands+1):
 			self.targetFactor[n] = 10 + self.dice.get(12,"isles island size")
-		# Shape character: each island grows along its own random axis,
-		# some roundish (low elongation), some stretched into
-		# peninsulas (high). Axes are one of the 8 compass directions.
-		self.elong = [0.0] * (numIslands*3 + 1)
-		self.axisX = [0.0] * (numIslands*3 + 1)
-		self.axisY = [0.0] * (numIslands*3 + 1)
+		# Shape character, per lobe: each lobe grows along its own
+		# random axis, some roundish (low elongation), some stretched
+		# into peninsulas (high). Axes are one of the 8 compass
+		# directions. Each island is recorded as 1-4 lobes; the lobes
+		# grow and merge, giving the multi-armed, merged-plate
+		# silhouettes of the stock tectonic Islands instead of single
+		# roundish blobs.
+		self.lobeSeeds = {}
 		# The most stretched islands grow a peninsular spur past their
 		# target, giving them a tail the others lack.
 		self.spurExtra = [0] * (numIslands*3 + 1)
-		axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
-		for n in range(1, numIslands*3 + 1):
-			self.elong[n] = 0.5 + self.dice.get(8,"isles elongation") * 0.6
-			ax, ay = axes[self.dice.get(8,"isles axis")]
-			self.axisX[n] = ax
-			self.axisY[n] = ay
+		self.axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
 		for n in range(1, numIslands+1):
-			if (self.elong[n] >= 3.0):
+			if (self.targetFactor[n] >= 17):
+				lobes = 2 + self.dice.get(3,"isles lobe count") # big: 2-4
+			else:
+				lobes = 1 + self.dice.get(3,"isles lobe count") # rest: 1-3
+			stretched = False
+			for l in range(lobes):
+				elong = 0.5 + self.dice.get(8,"isles elongation") * 0.6
+				ax, ay = self.axes[self.dice.get(8,"isles axis")]
+				self.lobeSeeds.setdefault(n, []).append([0, 0, ax, ay, elong])
+				if (elong >= 3.0):
+					stretched = True
+			if (stretched):
 				self.spurExtra[n] = self.minSize * self.dice.get(4,"isles spur") / 10
 		# island[ i ] is the 1-based island id owning tile i, 0 for water.
 		# Ids above numIslands are outposts.
@@ -706,6 +717,7 @@ class voronoiIslesMap(voronoiMap):
 	def generate(self):
 		self.sowIslands()
 		self.growIslands()
+		self.connectLobes()
 		self.nibbleCoasts()
 		self.sowOutposts()
 		self.growOutposts()
@@ -723,11 +735,7 @@ class voronoiIslesMap(voronoiMap):
 				# clear of edges and poles rather than hugging the frame.
 				x = self.mapWidth/4 + self.dice.get(self.mapWidth/2,"isles x seed")
 				y = self.mapHeight/4 + self.dice.get(self.mapHeight/2,"isles y seed")
-				self.seeds.append([x,y])
-				i = x + y*self.mapWidth
-				self.island[i] = n
-				self.sizes[n] = 1
-				self.frontier[n] = self.neighbours(i)
+				self.startLobes(n,x,y,preferred)
 				continue
 			best = None
 			bestDist = -1
@@ -747,11 +755,39 @@ class voronoiIslesMap(voronoiMap):
 				x = self.dice.get(self.mapWidth,"isles x seed")
 				y = self.mapHeight/2 + self.dice.get(self.mapHeight/4,"isles y seed")
 				best = [x,y]
-			self.seeds.append(best)
-			i = best[0] + best[1]*self.mapWidth
-			self.island[i] = n
-			self.sizes[n] = 1
-			self.frontier[n] = self.neighbours(i)
+			self.startLobes(n,best[0],best[1],preferred)
+
+	def startLobes(self,n,x,y,preferred):
+		"Claim the first lobe at (x,y) and any extra lobes near it."
+		self.seeds.append([x,y])
+		self.claimLobe(n,x,y)
+		lobes = len(self.lobeSeeds[n]) - 1 # extra lobes to place
+		off = 2 + self.dice.get(2 + preferred/4,"isles lobe offset")
+		for l in range(lobes):
+			for tries in range(12):
+				lx = (x + self.dice.get(2*off+1,"isles lobe x") - off) % self.mapWidth
+				ly = y + self.dice.get(2*off+1,"isles lobe y") - off
+				if (ly <= self.mapHeight/8 or ly >= self.mapHeight*7/8):
+					continue # keep clear of the poles
+				i = lx + ly*self.mapWidth
+				if (self.island[i] != 0):
+					continue
+				if (self.claimable(i,n) == False):
+					continue
+				self.seeds.append([lx,ly])
+				self.claimLobe(n,lx,ly)
+				break
+			# A lobe with no claimable spot nearby is simply skipped;
+			# the island sprouts fewer arms but keeps its target.
+
+	def claimLobe(self,n,x,y):
+		i = x + y*self.mapWidth
+		self.island[i] = n
+		self.sizes[n] += 1
+		if (self.frontier.has_key(n) == False):
+			self.frontier[n] = []
+		for k in self.neighbours(i):
+			self.frontier[n].append(k)
 
 	def spreadSpacing(self):
 		# The seed spacing of an even grid with one island per cell.
@@ -863,22 +899,107 @@ class voronoiIslesMap(voronoiMap):
 		return grown
 
 	def growthWeight(self,i,n):
-		# Distance from the seed projected onto the island's growth
-		# axis: tiles out along the axis are claimed with the highest
-		# weight, tiles behind it with the lowest.
+		# Distance from the nearest lobe seed projected onto that
+		# lobe's own growth axis: tiles out along an axis are claimed
+		# with the highest weight, tiles behind it with the lowest.
 		x = i % self.mapWidth
 		y = i / self.mapWidth
-		dx = x - self.seeds[n-1][0]
-		if (dx > self.mapWidth/2):
-			dx = dx - self.mapWidth
-		if (dx < -self.mapWidth/2):
-			dx = dx + self.mapWidth
-		dy = y - self.seeds[n-1][1]
-		dist = (dx*dx + dy*dy) ** 0.5 + 2.0
-		w = 1.0 + self.elong[n] * (self.axisX[n]*dx + self.axisY[n]*dy) / (2.0*dist)
-		if (w < 0.25):
-			w = 0.25
-		return int(w * 10)
+		best = 0.0
+		for lobe in self.lobeSeeds[n]:
+			dx = x - lobe[0]
+			if (dx > self.mapWidth/2):
+				dx = dx - self.mapWidth
+			if (dx < -self.mapWidth/2):
+				dx = dx + self.mapWidth
+			dy = y - lobe[1]
+			dist = (dx*dx + dy*dy) ** 0.5 + 2.0
+			w = 1.0 + lobe[4] * (lobe[2]*dx + lobe[3]*dy) / (2.0*dist)
+			if (w < 0.25):
+				w = 0.25
+			if (w > best):
+				best = w
+		return int(best * 10)
+
+	def connectLobes(self):
+		# Lobes that stayed separate after growth are joined by a
+		# natural isthmus: the smallest component walks a claimable
+		# water path to the largest, like plates fusing. Keeps every
+		# island one connected landmass with a dumbbell silhouette.
+		for n in range(1, self.numIslands+1):
+			while (True):
+				comps = self.componentsOf(n)
+				if (len(comps) < 2):
+					break
+				order = [[len(c), i, c] for i,c in enumerate(comps)]
+				order.sort()
+				if (self.bridgeComponents(n,order[0][2],order[-1][2]) == False):
+					break # no claimable route; leave as is
+
+	def componentsOf(self,n):
+		"The 4-connected components of island n's tiles, as lists."
+		seen = {}
+		comps = []
+		for start in range(self.mapWidth*self.mapHeight):
+			if (self.island[start] != n or seen.has_key(start)):
+				continue
+			comp = []
+			queue = [start]
+			seen[start] = True
+			while (len(queue) > 0):
+				i = queue.pop()
+				comp.append(i)
+				for k in self.neighbours(i):
+					if (seen.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						seen[k] = True
+						queue.append(k)
+			comps.append(comp)
+		return comps
+
+	def bridgeComponents(self,n,small,big):
+		"Claim a claimable water path from component small to big."
+		bigSet = {}
+		for i in big:
+			bigSet[i] = True
+		seen = {}
+		parent = {}
+		queue = []
+		for i in small:
+			seen[i] = True
+			queue.append(i)
+		found = -1
+		while (len(queue) > 0 and found < 0):
+			nxt = []
+			for i in queue:
+				for k in self.neighbours(i):
+					if (seen.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						if (bigSet.has_key(k)):
+							parent[k] = i
+							found = k
+							break
+						continue
+					if (self.island[k] != 0):
+						continue
+					if (self.claimable(k,n) == False):
+						continue
+					seen[k] = True
+					parent[k] = i
+					nxt.append(k)
+				if (found >= 0):
+					break
+			queue = nxt
+		if (found < 0):
+			return False
+		k = found
+		while (parent.has_key(k)):
+			if (self.island[k] == 0):
+				self.island[k] = n
+				self.sizes[n] += 1
+			k = parent[k]
+		return True
 
 	def claimable(self,i,n):
 		# Bounded water BFS from i: false if another island's shore is
@@ -974,6 +1095,9 @@ class voronoiIslesMap(voronoiMap):
 				continue
 			nid = self.numIslands + n
 			self.seeds.append(best)
+			self.outpostSeed[nid] = best
+			# One lobe, no axis: outposts grow uniformly outward.
+			self.lobeSeeds[nid] = [[best[0], best[1], 0, 0, 0.5]]
 			i = best[0] + best[1]*self.mapWidth
 			self.island[i] = nid
 			self.sizes[nid] = 1
@@ -995,33 +1119,63 @@ class voronoiIslesMap(voronoiMap):
 						self.island[i] = 0
 				self.sizes[nid] = 0
 			else:
-				ISLES_OUTPOST_SEEDS.append(self.seeds[nid-1])
+				ISLES_OUTPOST_SEEDS.append(self.outpostSeed[nid])
 
-	def shapeIslands(self):
-		# Coastal ring is flat land; the core is mostly land with
-		# scattered hills and the occasional peak. Outposts stay flat.
-		# Each main island rolls its own relief character, so some come
-		# out hilly and peaky, others nearly flat.
-		peakOneIn = [0] * (self.numIslands+1)
-		hillOneIn = [0] * (self.numIslands+1)
-		for n in range(1, self.numIslands+1):
-			peakOneIn[n] = 16 + self.dice.get(18,"isles relief peaks")
-			hillOneIn[n] = 2 + self.dice.get(3,"isles relief hills")
+	def coastDistance(self,n):
+		"BFS depth from the shore for every tile of island n (0 = coast)."
+		dist = {}
+		frontier = []
 		for i in range(self.mapWidth*self.mapHeight):
-			if (self.island[i] == 0):
+			if (self.island[i] != n):
 				continue
-			n = self.island[i]
-			coast = False
 			for k in self.neighbours(i):
 				if (self.island[k] == 0):
-					coast = True
-			if (coast or n > self.numIslands):
-				self.heightMap[i] = self.landAltitude + 1
-			elif (self.dice.get(peakOneIn[n],"isles peak") == 0):
-				self.heightMap[i] = self.peakAltitude + 1
-			elif (self.dice.get(hillOneIn[n],"isles hills") == 0):
-				self.heightMap[i] = self.hillAltitude + 1
-			else:
+					dist[i] = 0
+					frontier.append(i)
+					break
+		depth = 0
+		while (len(frontier) > 0):
+			depth += 1
+			nxt = []
+			for i in frontier:
+				for k in self.neighbours(i):
+					if (dist.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						dist[k] = depth
+						nxt.append(k)
+			frontier = nxt
+		return dist
+
+	def shapeIslands(self):
+		# A real height field instead of sprinkles: coastal rings stay
+		# low, height climbs with distance from the shore, scaled by a
+		# per-island ruggedness roll, so some islands come out alpine,
+		# others atoll-flat. Rare interior lakes puncture the biggest
+		# islands. Outposts stay flat.
+		for n in range(1, self.numIslands+1):
+			rugged = self.dice.get(4,"isles ruggedness")
+			dist = self.coastDistance(n)
+			for i in dist.keys():
+				d = dist[i]
+				h = self.landAltitude + 1
+				h = h + d * rugged / 2
+				h = h + self.dice.get(3,"isles relief noise")
+				if (rugged >= 2 and d >= 2 and self.dice.get(14 - d,"isles core peak") == 0):
+					h = self.peakAltitude + 1 + self.dice.get(2,"isles core variation")
+				self.heightMap[i] = h
+			if (self.sizes[n] >= self.minSize * 3 / 2 and self.dice.get(4,"isles lake") == 0):
+				for tries in range(6):
+					i = self.dice.get(self.mapWidth*self.mapHeight,"isles lake spot")
+					if (self.island[i] != n):
+						continue
+					if (dist.get(i,0) < 2):
+						continue
+					if (self.staysConnected(i,n)):
+						self.heightMap[i] = 0
+						break
+		for i in range(self.mapWidth*self.mapHeight):
+			if (self.island[i] > self.numIslands):
 				self.heightMap[i] = self.landAltitude + 1
 		self.createMap()
 

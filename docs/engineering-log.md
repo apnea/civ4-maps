@@ -2,6 +2,16 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (later) — organic shapes, height-field relief
+
+- Follow-up to the varied Isles round: shapes still too similar to each other; missing the stock script's merged-plate look and height gradients.
+- Lobe records replace the per-island axis arrays: each island now carries 1-4 lobes (`lobeSeeds[n] = [[x, y, ax, ay, elong], ...]`), each with its own axis and elongation `0.5+dice(8)*0.6`. Big islands (target ≥ 1.7x floor) roll 2-4 lobes, others 1-3. Lobe offsets `2+dice(2+preferred/4)` tiles from the main seed, claimable-checked, pole band respected; unlplaceable lobes are skipped.
+- `growthWeight` takes the max weight over a tile's nearest lobes instead of one island axis.
+- `connectLobes`/`bridgeComponents`: after growth, the smallest unfused component walks a claimable water path (BFS with parents) to the largest — deterministic isthmus, keeps one landmass per island id.
+- Relief: `coastDistance` multi-source BFS per island; height `7 + d*rugged/2 + dice(3)`, rugged 0-3 per island; peaks `1/(14-d)` on inland tiles when rugged ≥ 2; islands ≥ 1.5x floor roll a 1-in-4 interior lake attempt (6 draws, `staysConnected`-checked, `heightMap = 0`). Outposts flattened to 7.
+- Bug: `ISLES_OUTPOST_SEEDS.append(self.seeds[nid-1])` — with lobes, seeds[] holds several entries per island, so that index handed out main-island lobe coords as outpost seeds; huge maps served 10-13/27-32 and the checker caught it. Fixed with `self.outpostSeed[nid]` stored at sow time.
+- Verified: standard seeds 1-7 PASS (sizes 21-50, floor 21; capacity 6-9 slots; closest centroids 7.8-11.1), huge seeds 1-3 PASS (seafood 31/31, 27/27, 32/32 after the fix), duel/tiny/large-teams PASS. Visual: chains, crescents, ragged blobs, inland `h/^` cores.
+
 ## 2026-12-28 — varied Isles
 
 - Knobs: island target roll `10+dice(6)` → `10+dice(12)` (1.0–2.2x floor); elongation `0.5+dice(6)*0.5` → `0.5+dice(8)*0.6`, islands with elong ≥ 3.0 add a spur of `minSize*dice(4)/10`; wobble 1/12 → 1/9; seeding tries 40 → 25 with early accept at 80% of preferred spacing; outpost target `3+dice(2)` → `2+dice(5)`, count `mains+mains/2` → `+dice(1+mains/3)`; relief peaks 1/25 → 1/(16+dice(18)), hills 1/3 → 1/(2+dice(3)), rolled per island; nibble tries per island `sizes/3`, floor = target, connectivity-checked.
