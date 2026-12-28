@@ -2,6 +2,17 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (evening) — luxury balance pass
+
+- Complaint: luxury spread uneven, dye absent entirely, single copies untradeable. Causes: exe default placer shares by area size (small isles get none); variant's random extras scattered lone copies; feature-gated types (dye needs forest/jungle) can have no legal plot on a feature-poor map.
+- `islesBalanceLuxury(iBonusType)` runs after the default placer for the 8 happy luxuries (ids resolved via `islesLuxuryTypes()`, unknown ids skipped): rule 1 double every lone copy (cap-exempt); rule 2 seed types on < 2 main hosts (3 hosts if absent, clamped to mains count); rule 3 empty mains earn a pair, 1-in-4 per type; rule 4 luxury-less outposts earn a pair, 1-in-10 per type; final rescan doubles any new singles. Feature fallback: plant forest, else jungle, restore original on failure.
+- Isles luxuries skip the random extras pass entirely (they caused the uneven sprinkling and saturate small isles); non-luxury types keep extras.
+- Luxury capacity per isle: `tiles/3`, minimum 2 (one pair). Rule 1 outranks the cap. Went tiles/4 first: starved rule 2 at standard (ivory dropped on seed 4) — raised to /3.
+- Checker: preview stub gained areas (flood-fill labels), features (`setFeatureType`/`getFeatureType`, dye gated on a feature like real XML) and per-area capacity math. FAIL on absent types below map capacity (`totalCap/4` supportable types), FAIL lone copies that still have a legal second plot, WARN stuck ones, note empty mains. Tiny/duel report dropped types as notes (scarcity, not bugs).
+- Verified: standard seeds 1-7 all 8 types carried, 0 empty mains, PASS; huge 18-team seeds 1,3 PASS (seafood intact 31/31, 32/32); duel/tiny seeds PASS with scarcity notes. Sample (standard seed 3): every type doubled per hosting isle, e.g. dye 8 copies on 4 isles, silk 12 on 6.
+- Lesson: python2 rejects UTF-8 punctuation in source without an encoding line — an em dash in a docstring is a SyntaxError; check.sh caught it.
+- Not yet verified in game: real exe `canHaveBonus` interplay with the planted features (esp. dye latitude/terrain rules) needs an in-game generation pass.
+
 ## 2026-12-28 (later) — organic shapes, height-field relief
 
 - Follow-up to the varied Isles round: shapes still too similar to each other; missing the stock script's merged-plate look and height gradients.
