@@ -113,6 +113,16 @@ ISLES_AREA_OF = None
 # and consumed by addBonusType to give each outpost seafood.
 ISLES_OUTPOST_SEEDS = []
 
+# Happy-resource bonus types the Isles luxury balance pass spreads
+# across the islands. Types a mod has dropped resolve to -1 and are
+# skipped. Gems/Gold/Silver are monetary, not luxuries, and stay with
+# the default placer.
+ISLES_LUXURIES = [
+	"BONUS_DYE","BONUS_INCENSE","BONUS_SILK","BONUS_SPICES",
+	"BONUS_WINE","BONUS_SUGAR","BONUS_FUR","BONUS_IVORY",
+]
+ISLES_LUXURY_IDS = None
+
 def islesMinIslandSize():
 	"Minimum island size: surface/200 (about 10 tiny, 22 standard, 51 huge)."
 	map = CyMap()
@@ -241,6 +251,183 @@ def islesOutpostSeafood(iBonusType):
 		pick = dice.get(len(candidates),"isles outpost seafood")
 		candidates[pick].setBonusType(iBonusType)
 
+def islesLuxuryTypes():
+	'Resolve the luxury bonus list to ids; unknown types are dropped.'
+	global ISLES_LUXURY_IDS
+	if (ISLES_LUXURY_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_LUXURY_IDS = []
+		for name in ISLES_LUXURIES:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_LUXURY_IDS.append(i)
+	return ISLES_LUXURY_IDS
+
+def islesBalanceLuxury(iBonusType):
+	'Even out one luxury type over an Isles map. The default placer'
+	'shares by area size, so small islands get nothing, and the random'
+	'extras above scatter untradeable single copies. After this pass:'
+	'no isle holds a lone copy (one cannot be traded away without'
+	'losing the happiness), every luxury lives on at least two main'
+	'islands, and types the default placer missed entirely (Dye needs'
+	'a forest or jungle to exist anywhere) are seeded onto three.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	if (ISLES_MIN_SIZE is None):
+		return
+	eForest = gc.getInfoTypeForString("FEATURE_FOREST")
+	eJungle = gc.getInfoTypeForString("FEATURE_JUNGLE")
+
+	def forceEligible(p):
+		'Plant forest or jungle so the bonus has a legal plot; restores'
+		'the original feature if neither works.'
+		orig = p.getFeatureType()
+		for e in (eForest, eJungle):
+			if (e == -1):
+				continue
+			p.setFeatureType(e,-1)
+			if (p.canHaveBonus(iBonusType,False)):
+				return True
+			p.setFeatureType(orig,-1)
+		return False
+
+	def scan():
+		tiles = {}
+		counts = {}
+		eligible = {}
+		openPlots = {}
+		luxAny = {}
+		luxIds = islesLuxuryTypes()
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in luxIds):
+					luxAny[a] = luxAny.get(a,0) + 1
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						eligible.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		mains = []
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		return tiles, counts, eligible, openPlots, mains, luxAny
+
+	def placeOn(a,wanted):
+		'Place up to wanted copies in area a, planting features if no'
+		'plot is legal yet. Pops candidates so no plot is used twice.'
+		placed = 0
+		while (placed < wanted and len(eligible.get(a,[])) > 0):
+			p = eligible[a].pop(0)
+			p.setBonusType(iBonusType)
+			placed += 1
+		while (placed < wanted and len(openPlots.get(a,[])) > 0):
+			p = openPlots[a].pop(0)
+			if (p.getBonusType(-1) != -1):
+				continue
+			if (p.canHaveBonus(iBonusType,False) == False and forceEligible(p) == False):
+				continue
+			p.setBonusType(iBonusType)
+			placed += 1
+		counts[a] = counts.get(a,0) + placed
+		return placed
+
+	added = {}
+	def placeOn(a,wanted,force):
+		'Place up to wanted copies in area a, planting features if no'
+		'plot is legal yet. Pops candidates so no plot is used twice.'
+		'An isle holds at most tiles/4 luxury copies (minimum one pair)'
+		'so seeding cannot flood a small island; rule 1 outranks the'
+		placed = 0
+		cap = tiles.get(a,0) / 3
+		if (cap < 2):
+			cap = 2
+		while (placed < wanted and len(eligible.get(a,[])) > 0):
+			if (force == False and luxAny.get(a,0) + added.get(a,0) >= cap):
+				break
+			p = eligible[a].pop(0)
+			p.setBonusType(iBonusType)
+			placed += 1
+			added[a] = added.get(a,0) + 1
+		while (placed < wanted and len(openPlots.get(a,[])) > 0):
+			if (force == False and luxAny.get(a,0) + added.get(a,0) >= cap):
+				break
+			p = openPlots[a].pop(0)
+			if (p.getBonusType(-1) != -1):
+				continue
+			if (p.canHaveBonus(iBonusType,False) == False and forceEligible(p) == False):
+				continue
+			p.setBonusType(iBonusType)
+			placed += 1
+			added[a] = added.get(a,0) + 1
+		counts[a] = counts.get(a,0) + placed
+		return placed
+
+	tiles, counts, eligible, openPlots, mains, luxAny = scan()
+	added = {}
+	# Rule 1: a lone copy cannot be traded away, so double every one.
+	for a in counts.keys():
+		if (counts[a] == 1):
+			placeOn(a,1,True)
+	# Rule 2: a luxury on fewer than two main islands cannot be traded
+	# between civilizations; absent types get three hosts.
+	total = 0
+	mainHosts = 0
+	for a in counts.keys():
+		total += counts[a]
+		if (counts[a] > 0 and a in mains):
+			mainHosts += 1
+	if (mainHosts < 2):
+		order = mains[:]
+		for i in range(len(order)):
+			j = dice.get(len(order),"isles luxury shuffle")
+			order[i], order[j] = order[j], order[i]
+		if (total == 0):
+			wanted = 3
+			if (wanted > len(order)):
+				wanted = len(order)
+			NiTextOut("TectonicsIsles: a luxury was absent, seeding it onto islands")
+		else:
+			wanted = 2 - mainHosts
+		for a in order:
+			if (wanted <= 0):
+				break
+			if (counts.get(a,0) > 0):
+				continue
+			if (placeOn(a,2,False) > 0):
+				wanted -= 1
+	# Rule 3: even the spread. A main island with none of this type
+	# earns a tradeable pair with a 1-in-4 chance per type.
+	for a in mains:
+		if (counts.get(a,0) == 0 and dice.get(4,"isles luxury spread") == 0):
+			placeOn(a,2,False)
+	# Rule 4: outposts make trade stations. An outpost carrying no
+	# luxury at all earns one pair with a 1-in-10 chance per type.
+	luxIds = islesLuxuryTypes()
+	for a in tiles.keys():
+		if (a in mains):
+			continue
+		if (luxAny.get(a,0) > 0):
+			continue
+		if (dice.get(10,"isles outpost luxury") == 0):
+			placeOn(a,2,False)
+	# Rules 2-4 seed pairs, but a stinting island can leave a new
+	# single behind; re-scan and double any it created.
+	tiles, counts, eligible, openPlots, mains, luxAny = scan()
+	added = {}
+	for a in counts.keys():
+		if (counts[a] == 1):
+			placeOn(a,1,True)
+
 def addBonusType(argsList):
 	'This function is called by the game for each bonus type and places it.'
 	'We will let the default placer run, then add a few extras of our own.'
@@ -264,12 +451,17 @@ def addBonusType(argsList):
 	# Let the game place its default bonuses for this type first.
 	CyPythonMgr().allowDefaultImpl()
 
+	# Isles luxuries skip the random extras below: scattering lone
+	# copies map-wide is what made distribution uneven, and each
+	# islesBalanceLuxury pass places deliberately instead.
+	islesLux = ((CyMap().getCustomMapOption(0) == 8) and (iBonusType in islesLuxuryTypes()))
+
 	# Now, let's add some more to increase the density!
 	# The number of extra bonuses will be proportional to map size.
 	iMapW = map.getGridWidth()
 	iMapH = map.getGridHeight()
 	numPlots = iMapW * iMapH
-	
+
 	# Calculate how many extra to add.
 	# Let's add 1 extra resource for every 300 plots, plus a random amount.
 	# This provides a solid boost that scales with map size.
@@ -278,21 +470,29 @@ def addBonusType(argsList):
 	numExtraToAdd = baseNum + randNum
 
 	# Now, place the extra bonuses
-	for i in range(numExtraToAdd):
-		# To prevent an infinite loop on a map with no valid plots,
-		# we will only try a certain number of times to find a spot.
-		for j in range(200):
-			x = dice.get(iMapW, "Bonus Placement X")
-			y = dice.get(iMapH, "Bonus Placement Y")
-			pPlot = map.plot(x, y)
+	if (islesLux == False):
+		for i in range(numExtraToAdd):
+			# To prevent an infinite loop on a map with no valid plots,
+			# we will only try a certain number of times to find a spot.
+			for j in range(200):
+				x = dice.get(iMapW, "Bonus Placement X")
+				y = dice.get(iMapH, "Bonus Placement Y")
+				pPlot = map.plot(x, y)
 
-			# Check if plot can have this bonus and doesn't already have one.
-			# The 'False' in canHaveBonus tells it to ignore area requirements.
-			if pPlot.canHaveBonus(iBonusType, False) and pPlot.getBonusType(-1) == -1:
-				pPlot.setBonusType(iBonusType)
-				# Found a spot, break the inner loop to place the next extra bonus.
-				break
-	
+				# Check if plot can have this bonus and doesn't already have one.
+				# The 'False' in canHaveBonus tells it to ignore area requirements.
+				if pPlot.canHaveBonus(iBonusType, False) and pPlot.getBonusType(-1) == -1:
+					pPlot.setBonusType(iBonusType)
+					# Found a spot, break the inner loop to place the next extra bonus.
+					break
+
+	# Isles: even out the happy luxuries. Runs after the default placer
+	# (extras are skipped for these types), so it sees this type's
+	# final placement and fixes absence, lone copies and lopsided
+	# island coverage.
+	if (islesLux):
+		islesBalanceLuxury(iBonusType)
+
 	return None # We've handled this bonus type.
 
 class NoIceFeatureGenerator(FeatureGenerator):
