@@ -267,9 +267,9 @@ def getCustomMapOptionDescAt(argsList):
 def getCustomMapOptionDefault(argsList):
 	iOption = argsList[0]
 	if (iOption == 0):
-		return 0
+		return 8 # Isles: the variant this script exists for
 	else:
-		return 1
+		return 2 # wet
 
 def isClimateMap():
 	return 0
@@ -377,7 +377,7 @@ def islesBalanceLuxury(iBonusType):
 				ranked = []
 				for i,p in enumerate(lst[a]):
 					rank = 0
-					if (p.hill):
+					if (p.isHills()):
 						rank = 1
 					ranked.append((rank, i, p))
 				ranked.sort()
@@ -557,7 +557,7 @@ def islesBalanceCold(iBonusType):
 					snow = 1
 					if (iBonusType == eFur and p.getTerrainType() == eSnow):
 						snow = 0
-					if (p.hill):
+					if (p.isHills()):
 						rank = 2
 					ranked.append((rank, snow, i, p))
 				ranked.sort()
@@ -720,7 +720,7 @@ def islesLuxuryCoordination():
 				ranked = []
 				for i,p in enumerate(lst[key]):
 					rank = 0
-					if (p.hill):
+					if (p.isHills()):
 						rank = 1
 					ranked.append((rank, i, p))
 				ranked.sort()

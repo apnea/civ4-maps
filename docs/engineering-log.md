@@ -2,6 +2,13 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (late) — defaults + first gamelog catch
+
+- Option defaults: landmass `0` (Earthlike 70%) → `8` (Isles); aridity `1` (normal) → `2` (wet). Preview harness `--aridity` default mirrored to 2 so previews represent the in-game default.
+- **First real gamelog catch**: in-game PythonErr.log showed `AttributeError: 'CyPlot' object has no attribute 'hill'` repeated - the cold pass's hill-last sort called `p.hill`, a stub-only attribute; the real API is `CyPlot.isHills()` (verified in BTS's CvRandomEventInterface.py on loopPlot). Every cold-isle sort raised, breaking the bonus phase in-game while previews passed (the stub defines `.hill`). Fixed: `p.isHills()` in all three sorts; stub gained `isHills()`/`isPeak()` methods.
+- Lesson (recorded in game-environment.md): stub-only attributes must never be called from the game script; verify CyPlot API names against shipped scripts. The gamelog scanner converts this bug class from "user notices odd map" to "named AttributeError at line N".
+- Defaults gotcha: `getCustomMapOptionDefault` returns indices into the option's value list (Isles = 8 of 9; wet = 2 of 4).
+
 ## 2026-12-28 (night) — retro: final-gate tooling
 
 - Retro findings adopted: (1) `tools/gamelog.py` scans the game's PythonErr/PythonDbg logs for script failures, bookmarked per byte under `~/.local/state` so each run reports only new entries (`--all` scans history) — the dropdown failure had been sitting in PythonErr.log ("Failed to load python module TectonicsIsles") with nothing reading it; (2) `tools/battery.sh` runs the whole invariant matrix (standard seeds 1-9, huge seeds 1+3, duel, tiny, 12p/6t - 13 cases, one verdict) - ad-hoc preview loops had drifted, and the silver regression survived until a later round happened to re-run standard seed 4; (3) game-environment.md gained pointers for the bonus-gate XML (base install Assets/XML/Terrain/CIV4BonusInfos.xml; the BTS CustomAssets copy is a decoy) and CvMapGeneratorUtil.py's location (base Civ4 Assets/Python, not BTS's).

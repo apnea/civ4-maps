@@ -75,6 +75,10 @@ class PlotStub(object):
 		return self.area
 	def getTerrainType(self):
 		return self.terrain
+	def isHills(self):
+		return self.hill
+	def isPeak(self):
+		return self.peak
 	def getBonusType(self, ignore):
 		return self.bonus
 	def getFeatureType(self):
@@ -364,7 +368,8 @@ def main():
 	p.add_option("--teams", type="int", default=None,
 		help="defaults to --players (solo: one team per civ)")
 	p.add_option("--landmass", type="int", default=8)
-	p.add_option("--aridity", type="int", default=1)
+	p.add_option("--aridity", type="int", default=2,
+		help="0 arid, 1 normal, 2 wet, 3 no-ice (script default)")
 	p.add_option("--seed", type="int", default=1)
 	p.add_option("--check", action="store_true", default=False)
 	p.add_option("--quiet", action="store_true", default=False)
