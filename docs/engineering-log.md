@@ -2,7 +2,7 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
-## 2026-12-29 (afternoon) — retro: final-gate tooling
+## 2026-12-28 (night) — retro: final-gate tooling
 
 - Retro findings adopted: (1) `tools/gamelog.py` scans the game's PythonErr/PythonDbg logs for script failures, bookmarked per byte under `~/.local/state` so each run reports only new entries (`--all` scans history) — the dropdown failure had been sitting in PythonErr.log ("Failed to load python module TectonicsIsles") with nothing reading it; (2) `tools/battery.sh` runs the whole invariant matrix (standard seeds 1-9, huge seeds 1+3, duel, tiny, 12p/6t - 13 cases, one verdict) - ad-hoc preview loops had drifted, and the silver regression survived until a later round happened to re-run standard seed 4; (3) game-environment.md gained pointers for the bonus-gate XML (base install Assets/XML/Terrain/CIV4BonusInfos.xml; the BTS CustomAssets copy is a decoy) and CvMapGeneratorUtil.py's location (base Civ4 Assets/Python, not BTS's).
 - battery.sh bug lesson: `grep -q` under `set -o pipefail` fails the pipeline when printf gets SIGPIPE - a matched check read as FAIL. Use `case "$out" in *"check: PASS"*)`. Second bug: `cd "$(dirname "$0")"` landed in tools/, so ./preview.sh didn't exist - cd to the repo root.
@@ -16,7 +16,7 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - deploy.sh: added comment documenting the deliberate absence of --times (fresh destination mtimes invalidate stale .pyc from earlier script versions).
 - Lesson: "parses under 2.7" is not a 2.4 guarantee; every new syntax form must be 2.4-era. The lint encodes the known list - extend it whenever a new construct is tempted.
 
-## 2026-12-29 (midday) — in-game report: starved polar isle
+## 2026-12-28 (night) — in-game report: starved polar isle
 
 - In-game huge/10-player report: northern isle had dye only, no gold/silver/gems/stone/marble, no tundra despite ice on the shore. XML ground truth (base Assets CIV4BonusInfos.xml): gold = plains/desert hills, silver = tundra/snow hills, gems = jungle-on-grass hills, stone = plains/desert (hill or flat), marble = plains/tundra/snow (hill or flat); wine carries lat 20-50, ivory 0-40, spices 0-60, deer 30-90 in the XML (exe canHaveBonus bounds these).
 - Climate: `ClimateGenerator.getLatitudeAtPlot` now amplifies Isles latitude by a fifth (`lat + lat/5`, cap 90) - rim isles come out tundra/snow instead of plains-next-to-pack-ice; temperate band mostly unchanged (60 deg amplified to 72 is the tundra onset). This is what makes deer/fur/silver ground exist where the rim seeded.
@@ -30,7 +30,7 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - Verified: standard seeds 1-9, huge seeds 1+3, duel, tiny, large 12p/6t all PASS. Huge seed 1: gold 26 on 14 isles, silver on the tundra-hill isle, gems 6, stone 34 / marble 36 on 17/18 mains, deer/fur on 4-5 cold isles. Seed 4 rim map: silver 2 on the 19-tundra isle (0 hills -> 2 guaranteed -> silver pair).
 - In-game verify items: exe canHaveBonus MinLatitude/MaxLatitude enforcement (script relies on it to block implausible forced placements); AdvCiv bonus XML parity.
 
-## 2026-12-29 — cold resources (deer, fur)
+## 2026-12-28 (night) — cold resources (deer, fur)
 
 - Complaint: deer and fur never appeared. XML ground truth (base Assets CIV4BonusInfos.xml): deer = tundra + forest only; fur = tundra/snow + forest; also wine = plains, incense = desert, dye/sugar/ivory = jungle-on-grass, silk = forest-on-grass/plains, spices = forest/jungle-on-grass/plains. Warm archipelago isles therefore have no legal ground for deer/fur at all.
 - `islesBalanceCold(iBonusType)`: for each isle with tundra/snow tiles, seed a pair of the cold resource on its cold ground (forest planted via `islesForceFeature`, terrain never changed); skips isles without room for a full pair. Fur runs before deer (XML order) and prefers snow tiles, leaving tundra to deer; deer's scan ignores snow entirely.
