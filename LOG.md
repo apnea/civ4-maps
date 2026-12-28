@@ -4,7 +4,7 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
-- 09:30 — **Report:** no deer or fur anywhere; cold isles should get them on tundra as climate compensation. **Done:** cold-isle pass — isles with tundra/snow earn deer and fur pairs on their cold ground (forest planted on demand, terrain untouched); fur moved from the luxury pass; stub gained XML-faithful terrain/feature gates; fixed a stub leak where seafood extras occupied tundra and crowded out deer; checker requires cold pairs exactly where ground allows. All batteries PASS (`<hash>`), docs in next commit.
+- 09:30 — **Report:** no deer or fur anywhere; cold isles should get them on tundra as climate compensation. **Done:** cold-isle pass — isles with tundra/snow earn deer and fur pairs on their cold ground (forest planted on demand, terrain untouched); fur moved from the luxury pass; stub gained XML-faithful terrain/feature gates; fixed a stub leak where seafood extras occupied tundra and crowded out deer; checker requires cold pairs exactly where ground allows. All batteries PASS (`b24a2be`); ADR 0004 + logs in next commit.
 
 ## 2026-12-28
 
