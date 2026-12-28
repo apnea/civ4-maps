@@ -855,6 +855,62 @@ def addBonusType(argsList):
 
 	return None # We've handled this bonus type.
 
+def addGoodies():
+	'Stock goodies first, then every outpost isle gets a goody hut -'
+	'the explorer\'s reward for reaching the little ones. Huts go on'
+	'flat, bonus-free ground (grass, plains, desert or tundra), which'
+	'is the stock BTS placement rule; BTS carries huts as improvements.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	CyPythonMgr().allowDefaultImpl()
+	if (CyMap().getCustomMapOption(0) != 8):
+		return
+	eHut = gc.getInfoTypeForString("IMPROVEMENT_GOODY_HUT")
+	if (eHut == -1):
+		return
+	dice = gc.getGame().getMapRand()
+	iW = map.getGridWidth()
+	iH = map.getGridHeight()
+	ground = [
+		gc.getInfoTypeForString("TERRAIN_GRASS"),
+		gc.getInfoTypeForString("TERRAIN_PLAINS"),
+		gc.getInfoTypeForString("TERRAIN_DESERT"),
+		gc.getInfoTypeForString("TERRAIN_TUNDRA"),
+	]
+	for seed in ISLES_OUTPOST_SEEDS:
+		cx = seed[0]
+		cy = seed[1]
+		served = False
+		best = []
+		fallback = []
+		for x in range(cx-2, cx+3):
+			xx = x % iW
+			for y in range(cy-2, cy+3):
+				if (y < 0 or y >= iH):
+					continue
+				p = map.plot(xx, y)
+				if (p.getImprovementType() == eHut):
+					served = True
+				elif (p.isWater() == False
+						and p.getPlotType() == PlotTypes.PLOT_LAND
+						and p.getImprovementType() == -1
+						and p.getTerrainType() in ground):
+					# Bonuses and improvements coexist, so a fully
+					# bonused islet still hosts its hut; a bonus-free
+					# tile is preferred so the pop yields cleanly.
+					if (p.getBonusType(-1) == -1):
+						best.append(p)
+					else:
+						fallback.append(p)
+		if (served or (len(best) == 0 and len(fallback) == 0)):
+			continue
+		source = best
+		if (len(source) == 0):
+			source = fallback
+		pick = dice.get(len(source),"isles outpost goody hut")
+		source[pick].setImprovementType(eHut)
+	return None
+
 class NoIceFeatureGenerator(FeatureGenerator):
 	def addIceAtPlot(self, pPlot, iX, iY, lat):
 		return

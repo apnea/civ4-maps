@@ -34,6 +34,7 @@ BONUS_IDS = {"BONUS_FISH": 101, "BONUS_CLAM": 102, "BONUS_CRAB": 103,
 FEATURE_IDS = {"FEATURE_FOREST": 301, "FEATURE_JUNGLE": 302}
 TERRAIN_IDS = {"TERRAIN_GRASS": 400, "TERRAIN_PLAINS": 403,
 	"TERRAIN_TUNDRA": 401, "TERRAIN_SNOW": 402, "TERRAIN_DESERT": 404}
+IMPROVEMENT_IDS = {"IMPROVEMENT_GOODY_HUT": 501}
 SEAFOOD_IDS = (101, 102, 103)
 
 # ---------------------------------------------------------------- stubs
@@ -68,6 +69,7 @@ class PlotStub(object):
 		self.hill = hill
 		self.peak = peak
 		self.bonus = -1
+		self.improvement = -1
 		self.feature = -1
 	def isWater(self):
 		return self.water
@@ -75,6 +77,14 @@ class PlotStub(object):
 		return self.area
 	def getTerrainType(self):
 		return self.terrain
+	def getPlotType(self):
+		if self.water:
+			return PLOT_OCEAN
+		if self.peak:
+			return PLOT_PEAK
+		if self.hill:
+			return PLOT_HILLS
+		return PLOT_LAND
 	def isHills(self):
 		return self.hill
 	def isPeak(self):
@@ -85,6 +95,12 @@ class PlotStub(object):
 		return self.feature
 	def setFeatureType(self, ftype, variety):
 		self.feature = ftype
+	def getImprovementType(self):
+		return self.improvement
+	def setImprovementType(self, itype):
+		self.improvement = itype
+	def canHaveFeature(self, ftype):
+		return (not self.water) and (not self.peak) and self.feature == -1
 	def canHaveBonus(self, btype, ignoreAreas):
 		if self.bonus != -1:
 			return False
@@ -218,7 +234,7 @@ class GlobalContextStub(object):
 			return BONUS_IDS[name]
 		if name in TERRAIN_IDS:
 			return TERRAIN_IDS[name]
-		return FEATURE_IDS.get(name, -1)
+		return IMPROVEMENT_IDS.get(name, FEATURE_IDS.get(name, -1))
 
 class PlotTypesStub:
 	PLOT_OCEAN = PLOT_OCEAN
@@ -476,6 +492,8 @@ def main():
 		# and require every outpost to end up with an adjacent bonus.
 		for name, btype in sorted(BONUS_IDS.items(), key=lambda kv: kv[1]):
 			g["addBonusType"]([btype])
+		# Goodies phase: the game calls addGoodies after bonuses.
+		g["addGoodies"]()
 		seeds = g.get("ISLES_OUTPOST_SEEDS") or []
 		unserved = 0
 		for seed in seeds:
@@ -491,6 +509,20 @@ def main():
 			len(seeds) - unserved, len(seeds))
 		if unserved:
 			print "FAIL: %d outpost(s) without an adjacent seafood bonus" % unserved
+			fails += 1
+		# Goody huts: every outpost rewards the explorer with one.
+		huts = 0
+		for seed in seeds:
+			served = 0
+			for dx in range(-2, 3):
+				for dy in range(-2, 3):
+					p = gc.map.plot(seed[0] + dx, seed[1] + dy)
+					if p is not None and p.getImprovementType() == 501:
+						served = 1
+			huts = huts + served
+		print "outpost goody huts: %d/%d placed" % (huts, len(seeds))
+		if huts < len(seeds):
+			print "FAIL: %d outpost(s) without a goody hut" % (len(seeds) - huts)
 			fails += 1
 		# Luxury and cold-resource balance: every happy type carried,
 		# none absent, no untradeable lone copies on main isles, and

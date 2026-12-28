@@ -2,12 +2,14 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
-## 2026-12-28 (late) — defaults + first gamelog catch
+## 2026-12-28 (late) — outpost goody huts + option defaults
 
 - Option defaults: landmass `0` (Earthlike 70%) → `8` (Isles); aridity `1` (normal) → `2` (wet). Preview harness `--aridity` default mirrored to 2 so previews represent the in-game default.
+- `addGoodies()` (stock hook, no args, verified in CvMapScriptInterface.py): default impl first, then every outpost isle seeded with `IMPROVEMENT_GOODY_HUT` - BTS carries huts as improvements, not features (vanilla's FEATURE_GOODY_HUT does not exist in BTS XML). Hut ground per BTS XML: grass/plains/desert/tundra flats, not water/hills/peaks. Bonus-free tiles preferred, bonused tiles as fallback - bonuses and improvements coexist (camp-on-deer precedent), so a fully bonused islet still gets its hut.
 - **First real gamelog catch**: in-game PythonErr.log showed `AttributeError: 'CyPlot' object has no attribute 'hill'` repeated - the cold pass's hill-last sort called `p.hill`, a stub-only attribute; the real API is `CyPlot.isHills()` (verified in BTS's CvRandomEventInterface.py on loopPlot). Every cold-isle sort raised, breaking the bonus phase in-game while previews passed (the stub defines `.hill`). Fixed: `p.isHills()` in all three sorts; stub gained `isHills()`/`isPeak()` methods.
-- Lesson (recorded in game-environment.md): stub-only attributes must never be called from the game script; verify CyPlot API names against shipped scripts. The gamelog scanner converts this bug class from "user notices odd map" to "named AttributeError at line N".
+- Lesson (recorded in game-environment.md): stub-only attributes must never be called from the game script; verify CyPlot API names against shipped scripts. The gamelog scanner converts this bug class from "user notices odd map" to "named AttributeError at line N". Second lesson: stub API drift surfaces as AttributeError only in game - when adding stub plot attributes, also add their API methods.
 - Defaults gotcha: `getCustomMapOptionDefault` returns indices into the option's value list (Isles = 8 of 9; wet = 2 of 4).
+- Verified: battery 13/13 (huts reported per case via new checker line "outpost goody huts: X/Y placed", FAIL on any unserved); std seed 7: 10/10.
 
 ## 2026-12-28 (night) — retro: final-gate tooling
 
