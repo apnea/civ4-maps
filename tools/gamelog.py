@@ -12,6 +12,11 @@ run report only entries appended since the last check; the first run
 records a baseline, because the logs hold years of history including
 failures that later fixes retired. --all scans full history anyway.
 
+The logs carry no timestamps, so the tool cannot date an entry: a
+still-open game session started before a fix+deploy will keep
+appending failures that quote the old source. Restart the game (or
+close the session) before judging whether a fix took effect.
+
 Usage: python3 tools/gamelog.py [--all]
 Exit 1 when failures were reported, 0 when clean.
 """

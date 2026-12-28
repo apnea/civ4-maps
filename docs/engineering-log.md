@@ -2,6 +2,13 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (night) — retro round 2 + goody huts
+
+- Retro round 2 adopted: `docs/resource-passes.md` checklist (stub gates + real-API verification, XML ground truth, checker assertions, tile competition, battery — pointed from AGENTS.md); gamelog stale-session semantics documented (a still-open pre-fix session appends old-source failures — restart before judging); shellcheck wired into check.sh host-side (SC2164 `|| exit` on battery's cd; SC2035 `./*.sh` glob form) — findings were battery.sh's `grep -q`-under-pipefail and wrong-dir `cd`, both already fixed, now lint-guarded.
+- Outpost huts: `addGoodies()` per CvMapScriptInterface.py contract (no args; `allowDefaultImpl` first = stock goodies still happen; BTS huts are `IMPROVEMENT_GOODY_HUT`, not the vanilla feature). Hut ground: grass/plains/desert/tundra flats, bonus-free preferred, bonused fallback (bonuses and improvements coexist). Checker line "outpost goody huts: X/Y placed" FAILs on any unserved.
+- Stub API growth in `PlotStub`: `improvement` state, `get/setImprovementType`, `canHaveFeature`, `getPlotType` (first preview run crashed on the missing getter — the stub API surface grows reactively; resource-passes.md step 3 now front-loads it).
+- Lesson: `python3` read/write silently converts CRLF to LF - edit CRLF files with the edit tool, not a script (caught by `cat -A` mid-round).
+
 ## 2026-12-28 (late) — outpost goody huts + option defaults
 
 - Option defaults: landmass `0` (Earthlike 70%) → `8` (Isles); aridity `1` (normal) → `2` (wet). Preview harness `--aridity` default mirrored to 2 so previews represent the in-game default.

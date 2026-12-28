@@ -8,6 +8,14 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Shell lint (host-side, best effort: skips when shellcheck is absent).
+if command -v shellcheck >/dev/null 2>&1; then
+	shellcheck ./*.sh tools/*.sh
+	echo "shellcheck: clean"
+else
+	echo "shellcheck not found, skipping shell lint" >&2
+fi
+
 docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:2.7 python2 - <<'EOF'
 import glob
 import py_compile

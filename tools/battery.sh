@@ -4,7 +4,7 @@
 # drift - some rounds skip huge or the teams mix - so this is the
 # standard gate before declaring a design change done.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 fail=0
 run() {
