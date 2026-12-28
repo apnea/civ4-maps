@@ -8,7 +8,7 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - battery.sh bug lesson: `grep -q` under `set -o pipefail` fails the pipeline when printf gets SIGPIPE - a matched check read as FAIL. Use `case "$out" in *"check: PASS"*)`. Second bug: `cd "$(dirname "$0")"` landed in tools/, so ./preview.sh didn't exist - cd to the repo root.
 - Not adopted (recorded for later): checker-phase try/except to separate checker crashes from map failures; py24lint multi-line-ternary blind spot (documented in its docstring).
 
-## 2026-12-29 (afternoon) — broken dropdown: 2.4 syntax in game script
+## 2026-12-28 (evening) — broken dropdown: 2.4 syntax in game script
 
 - In-game report: after deploy, TectonicsIsles showed no custom-option dropdown (no map-variant chooser); other scripts fine. Root cause: four Python 2.5+ conditional expressions (`x if ... else y`, added in the sort keys of the cold/minerals rounds) - the game's Python 2.4 raises SyntaxError compiling the whole file, the exe silently falls back to a default map with no custom options. check.sh compiles with 2.7, which parses 2.5+ syntax fine: the documented blind spot, now bitten.
 - Fixed the four sites with explicit `rank` assignment (semantics identical); `tools/py24lint.py` added and wired into check.sh inside the container - greps maps/*.py for conditional expressions, `except ... as`, `with`, bytes literals, `0o` octal, dict/set comprehensions, non-ASCII (each previously a separate in-game failure or near-miss).
