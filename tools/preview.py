@@ -28,8 +28,10 @@ MAP_SIZES = {"duel": (56, 36), "tiny": (66, 42), "small": (80, 50),
 BONUS_IDS = {"BONUS_FISH": 101, "BONUS_CLAM": 102, "BONUS_CRAB": 103,
 	"BONUS_DYE": 201, "BONUS_INCENSE": 202, "BONUS_SILK": 203,
 	"BONUS_SPICES": 204, "BONUS_WINE": 205, "BONUS_SUGAR": 206,
-	"BONUS_FUR": 207, "BONUS_IVORY": 208}
+	"BONUS_FUR": 207, "BONUS_IVORY": 208, "BONUS_DEER": 209}
 FEATURE_IDS = {"FEATURE_FOREST": 301, "FEATURE_JUNGLE": 302}
+TERRAIN_IDS = {"TERRAIN_GRASS": 400, "TERRAIN_PLAINS": 403,
+	"TERRAIN_TUNDRA": 401, "TERRAIN_SNOW": 402, "TERRAIN_DESERT": 404}
 SEAFOOD_IDS = (101, 102, 103)
 
 # ---------------------------------------------------------------- stubs
@@ -57,15 +59,18 @@ class PlayerStub(object):
 		return self.i * self.game.teams // self.game.players
 
 class PlotStub(object):
-	def __init__(self, x, y, water, area):
+	def __init__(self, x, y, water, area, terrain):
 		self.water = water
 		self.area = area
+		self.terrain = terrain
 		self.bonus = -1
 		self.feature = -1
 	def isWater(self):
 		return self.water
 	def getArea(self):
 		return self.area
+	def getTerrainType(self):
+		return self.terrain
 	def getBonusType(self, ignore):
 		return self.bonus
 	def getFeatureType(self):
@@ -77,9 +82,29 @@ class PlotStub(object):
 			return False
 		if self.water:
 			return btype in SEAFOOD_IDS
-		if btype == 201: # dye: feature-gated like the real XML
-			return self.feature != -1
-		return True
+		# Terrain/feature gates mirror the stock CIV4BonusInfos.xml:
+		if btype == 201: # dye: jungle on grass
+			return self.terrain == 400 and self.feature == 302
+		if btype == 202: # incense: desert only; the stub has no desert
+			return False
+		if btype == 203: # silk: forest on grass or plains
+			return self.terrain in (400, 403) and self.feature == 301
+		if btype == 204: # spices: forest or jungle on grass or plains
+			return self.terrain in (400, 403) and self.feature in (301, 302)
+		if btype == 205: # wine: plains
+			return self.terrain == 403
+		if btype == 206: # sugar: jungle on grass
+			return self.terrain == 400 and self.feature == 302
+		if btype == 207: # fur: tundra or snow forest
+			return self.terrain in (401, 402) and self.feature == 301
+		if btype == 208: # ivory: jungle on grass
+			return self.terrain == 400 and self.feature == 302
+		if btype == 209: # deer: tundra forest
+			return self.terrain == 401 and self.feature == 301
+		# Anything unmodelled (minerals, seafood on land, ...) never
+		# passes in the stub: only the script's own placement paths use
+		# these gates.
+		return False
 	def setBonusType(self, btype):
 		self.bonus = btype
 
@@ -134,8 +159,21 @@ class MapStub(object):
 		for y in range(self.h):
 			for x in range(self.w):
 				i = y * self.w + x
+				# Terrain by latitude band, rough but enough to model
+				# the terrain-gated resources: rim rows tundra,
+				# extreme rows snow, warm middle grass with plains
+				# sprinkles. No desert: incense stays absent in
+				# previews, like dry archipelago maps in game.
+				if y <= self.h / 16 or y >= self.h * 15 / 16:
+					terrain = 402
+				elif y <= self.h / 8 or y >= self.h * 7 / 8:
+					terrain = 401
+				elif (x + y) % 4 == 0:
+					terrain = 403
+				else:
+					terrain = 400
 				self.plots[(x, y)] = PlotStub(x, y,
-					plotTypes[i] == PLOT_OCEAN, label[i])
+					plotTypes[i] == PLOT_OCEAN, label[i], terrain)
 	def recalculateAreas(self):
 		pass # areas are fixed when plots are built
 	def plot(self, x, y):
@@ -156,6 +194,8 @@ class GlobalContextStub(object):
 	def getInfoTypeForString(self, name):
 		if name in BONUS_IDS:
 			return BONUS_IDS[name]
+		if name in TERRAIN_IDS:
+			return TERRAIN_IDS[name]
 		return FEATURE_IDS.get(name, -1)
 
 class PlotTypesStub:
@@ -429,16 +469,21 @@ def main():
 		if unserved:
 			print "FAIL: %d outpost(s) without an adjacent seafood bonus" % unserved
 			fails += 1
-		# Luxury balance: every happy type carried, none absent, no
-		# untradeable lone copies on main isles, and how evenly the
-		# types spread. Outpost singles only WARN: a 2-tile islet may
-		# genuinely have nowhere legal for a second copy.
+		# Luxury and cold-resource balance: every happy type carried,
+		# none absent, no untradeable lone copies on main isles, and
+		# how evenly the types spread. Outpost singles only WARN: a
+		# 2-tile islet may genuinely have nowhere legal for a second
+		# copy. Deer/fur are cold-gated: they are required only where
+		# isles have tundra/snow ground.
+		coldNames = {207: "fur (cold)", 209: "deer (cold)"}
 		lux = []
 		for name, btype in BONUS_IDS.items():
-			if btype >= 200:
+			if 200 <= btype < 300 and btype not in coldNames:
 				lux.append((btype, name[6:].lower()))
 		lux.sort()
 		areaTiles = {}
+		coldTiles = {}
+		tundraTiles = {}
 		perArea = {}
 		totals = {}
 		for p in gc.map.plots.values():
@@ -446,22 +491,47 @@ def main():
 				continue
 			a = p.getArea()
 			areaTiles[a] = areaTiles.get(a, 0) + 1
+			if p.terrain == 401:
+				tundraTiles[a] = tundraTiles.get(a, 0) + 1
+			if p.terrain in (401, 402):
+				coldTiles[a] = coldTiles.get(a, 0) + 1
 			b = p.getBonusType(-1)
 			if b >= 200:
 				totals[b] = totals.get(b, 0) + 1
 				perArea[(b, a)] = perArea.get((b, a), 0) + 1
+		coldIsles = [a for a, t in coldTiles.items() if t >= 2]
+		# Deer fits beside the fur pair only with enough tundra: fur
+		# prefers snow, so deer needs 2 tundra tiles of its own.
+		deerFits = [a for a in coldIsles
+			if tundraTiles.get(a, 0) + min(coldTiles[a] - tundraTiles.get(a, 0), 2) >= 4]
+		terrainCount = {}
+		for p in gc.map.plots.values():
+			if not p.isWater():
+				terrainCount[p.terrain] = terrainCount.get(p.terrain, 0) + 1
+		names = dict(lux)
+		names.update(coldNames)
 		loneFixable = []
 		loneStuck = []
 		for (b, a), c in perArea.items():
 			if c != 1:
 				continue
-			name = dict(lux)[b]
+			name = names[b]
 			main = areaTiles.get(a, 0) >= minSize
 			fixable = 0
 			for p in gc.map.plots.values():
 				if p.isWater() or p.getArea() != a:
 					continue
-				if p.getBonusType(-1) == -1 and p.canHaveBonus(b, False):
+				if p.getBonusType(-1) != -1:
+					continue
+				if p.canHaveBonus(b, False):
+					fixable = 1
+					break
+				# Legal after feature planting? Probe like the pass.
+				orig = p.feature
+				p.setFeatureType(301, -1)
+				ok = p.canHaveBonus(b, False)
+				p.setFeatureType(orig, -1)
+				if ok:
 					fixable = 1
 					break
 			if fixable:
@@ -481,33 +551,87 @@ def main():
 						break
 				if not hosted:
 					emptyMains += 1
+		carriedLux = len([b for b, _ in lux if b in totals])
 		print "luxuries: %d of %d types carried, %d main isle(s) with none" % (
-			len(totals), len(lux), emptyMains)
-		for b, name in lux:
+			carriedLux, len(lux), emptyMains)
+		report = lux + sorted(coldNames.items())
+		for b, name in report:
 			hosts = []
 			for (bb, a) in perArea:
 				if bb == b and a not in hosts:
 					hosts.append(a)
-			print "  %-8s %2d copies on %d isle(s)" % (
+			print "  %-12s %2d copies on %d isle(s)" % (
 				name, totals.get(b, 0), len(hosts))
-		# A luxury needs 2 hosts x 2 copies to trade; judge absence
-		# against the map's luxury capacity (tiles/3 per isle, min 2),
-		# so a duel map dropping 5 types is scarcity, not a bug.
+		print "cold isles: %d" % len(coldIsles)
+		for a in sorted(coldIsles):
+			print "  cold isle area %d: %d cold (%d tundra), fur %d, deer %d" % (
+				a, coldTiles[a], tundraTiles.get(a, 0),
+				perArea.get((207, a), 0), perArea.get((209, a), 0))
+		if coldIsles:
+			# Cold isles earn their compensation pairs; both pairs only
+			# where the ground mix fits fur and deer side by side.
+			for a in coldIsles:
+				if perArea.get((207, a), 0) == 0:
+					print "FAIL: cold isle without fur (cold)"
+					fails += 1
+				if a in deerFits and perArea.get((209, a), 0) == 0:
+					print "FAIL: cold isle without deer (cold)"
+					fails += 1
+			smallBare = [a for a in coldIsles
+				if coldTiles[a] < 4 and perArea.get((207, a), 0) + perArea.get((209, a), 0) == 0]
+			if smallBare:
+				print "FAIL: small cold isle with no cold-resource pair"
+				fails += 1
+		# A luxury needs 2 hosts x 2 copies to trade, so a fully seeded
+		# type costs ~6 capacity units (tiles/3 per isle, min 2); judge
+		# absence against that. Types whose ground terrain the map
+		# lacks (fewer than 4 tiles, enough for two pairs) are exempt.
+		luxGround = {202: (404,), 205: (403,)}
 		totalCap = 0
 		for a, t in areaTiles.items():
 			cap = t / 3
 			if cap < 2:
 				cap = 2
 			totalCap += cap
-		supportable = totalCap / 4
+		placeable = 0
+		bare = []
+		for b, name in lux:
+			grounds = luxGround.get(b, (400, 403))
+			have = 0
+			for g in grounds:
+				have = have + terrainCount.get(g, 0)
+			if have < 4:
+				bare.append(name)
+			else:
+				placeable = placeable + 1
+		spendable = min(placeable, totalCap / 6)
 		absent = [name for b, name in lux if b not in totals]
-		if absent:
-			if len(totals) < min(len(lux), supportable):
-				print "FAIL: absent luxuries: %s" % ", ".join(absent)
+		failing = [name for name in absent if name not in bare]
+		if bare:
+			print "note: %s absent, map has too little ground for them" % (
+				", ".join(bare))
+		if failing:
+			if carriedLux < spendable:
+				print "FAIL: absent luxuries: %s" % ", ".join(failing)
 				fails += 1
 			else:
 				print "note: %d type(s) dropped, map luxury capacity spent: %s" % (
-					len(absent), ", ".join(absent))
+					len(failing), ", ".join(failing))
+		# Deer needs a fitting isle (enough tundra beside the fur pair);
+		# on maps whose cold isles are tiny or snow-bound, fur (the
+		# tradeable luxury) takes the ground first and deer's absence
+		# is natural.
+		absentCold = [(b, name) for b, name in sorted(coldNames.items()) if b not in totals]
+		absentColdExpected = [name for b, name in absentCold
+			if not (b == 209 and not deerFits)]
+		if absentColdExpected and coldIsles:
+			print "FAIL: cold isles present but absent cold resources: %s" % (
+				", ".join(absentColdExpected))
+			fails += 1
+		if absentCold and not deerFits:
+			print "note: no cold isle with room for deer, fur took the ground"
+		if not coldIsles:
+			print "note: no cold isles, deer/fur naturally absent"
 		if loneFixable:
 			print "FAIL: lone luxury copies with a legal second plot still free: %s" % (
 				", ".join(loneFixable))

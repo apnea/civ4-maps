@@ -115,13 +115,53 @@ ISLES_OUTPOST_SEEDS = []
 
 # Happy-resource bonus types the Isles luxury balance pass spreads
 # across the islands. Types a mod has dropped resolve to -1 and are
-# skipped. Gems/Gold/Silver are monetary, not luxuries, and stay with
-# the default placer.
+# skipped. Fur is not here: it is terrain-gated to tundra/snow and
+# belongs to the cold-isle pass below, like deer. Gems/Gold/Silver are
+# monetary, not luxuries, and stay with the default placer.
 ISLES_LUXURIES = [
 	"BONUS_DYE","BONUS_INCENSE","BONUS_SILK","BONUS_SPICES",
-	"BONUS_WINE","BONUS_SUGAR","BONUS_FUR","BONUS_IVORY",
+	"BONUS_WINE","BONUS_SUGAR","BONUS_IVORY",
 ]
 ISLES_LUXURY_IDS = None
+
+# Cold-climate resources. Both are tundra/snow-gated in the XML (and
+# forest-gated), so only isles with cold ground can host them; the
+# balance pass seeds them there as the harsh climate's compensation.
+ISLES_COLD = ["BONUS_DEER","BONUS_FUR"]
+ISLES_COLD_IDS = None
+
+def islesColdTypes():
+	'Resolve the cold-resource bonus list to ids; unknown ids dropped.'
+	global ISLES_COLD_IDS
+	if (ISLES_COLD_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_COLD_IDS = []
+		for name in ISLES_COLD:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_COLD_IDS.append(i)
+	return ISLES_COLD_IDS
+
+def islesForceFeature(iBonusType,p):
+	'Make iBonusType legal on p by planting a forest or jungle; the'
+	'original feature is restored if neither works. False when even a'
+	'planted feature cannot make the plot legal (wrong terrain etc.).'
+	gc = CyGlobalContext()
+	if (p.getBonusType(-1) != -1):
+		return False
+	if (p.canHaveBonus(iBonusType,False)):
+		return True
+	eForest = gc.getInfoTypeForString("FEATURE_FOREST")
+	eJungle = gc.getInfoTypeForString("FEATURE_JUNGLE")
+	orig = p.getFeatureType()
+	for e in (eForest,eJungle):
+		if (e == -1):
+			continue
+		p.setFeatureType(e,-1)
+		if (p.canHaveBonus(iBonusType,False)):
+			return True
+		p.setFeatureType(orig,-1)
+	return False
 
 def islesMinIslandSize():
 	"Minimum island size: surface/200 (about 10 tiny, 22 standard, 51 huge)."
@@ -276,21 +316,6 @@ def islesBalanceLuxury(iBonusType):
 	dice = gc.getGame().getMapRand()
 	if (ISLES_MIN_SIZE is None):
 		return
-	eForest = gc.getInfoTypeForString("FEATURE_FOREST")
-	eJungle = gc.getInfoTypeForString("FEATURE_JUNGLE")
-
-	def forceEligible(p):
-		'Plant forest or jungle so the bonus has a legal plot; restores'
-		'the original feature if neither works.'
-		orig = p.getFeatureType()
-		for e in (eForest, eJungle):
-			if (e == -1):
-				continue
-			p.setFeatureType(e,-1)
-			if (p.canHaveBonus(iBonusType,False)):
-				return True
-			p.setFeatureType(orig,-1)
-		return False
 
 	def scan():
 		tiles = {}
@@ -364,7 +389,7 @@ def islesBalanceLuxury(iBonusType):
 			p = openPlots[a].pop(0)
 			if (p.getBonusType(-1) != -1):
 				continue
-			if (p.canHaveBonus(iBonusType,False) == False and forceEligible(p) == False):
+			if (islesForceFeature(iBonusType,p) == False):
 				continue
 			p.setBonusType(iBonusType)
 			placed += 1
@@ -395,31 +420,40 @@ def islesBalanceLuxury(iBonusType):
 			wanted = 3
 			if (wanted > len(order)):
 				wanted = len(order)
-			NiTextOut("TectonicsIsles: a luxury was absent, seeding it onto islands")
 		else:
 			wanted = 2 - mainHosts
+		seeded = 0
 		for a in order:
 			if (wanted <= 0):
 				break
 			if (counts.get(a,0) > 0):
 				continue
-			if (placeOn(a,2,False) > 0):
+			placed = placeOn(a,2,False)
+			if (placed > 0):
 				wanted -= 1
+				seeded = seeded + placed
+		if (total == 0 and seeded > 0):
+			NiTextOut("TectonicsIsles: an absent luxury was seeded onto islands")
 	# Rule 3: even the spread. A main island with none of this type
 	# earns a tradeable pair with a 1-in-4 chance per type.
 	for a in mains:
 		if (counts.get(a,0) == 0 and dice.get(4,"isles luxury spread") == 0):
 			placeOn(a,2,False)
 	# Rule 4: outposts make trade stations. An outpost carrying no
-	# luxury at all earns one pair with a 1-in-10 chance per type.
+	# luxury at all earns one pair with a 1-in-10 chance per type,
+	# only where two bonus-free plots leave room for a full pair.
 	luxIds = islesLuxuryTypes()
 	for a in tiles.keys():
 		if (a in mains):
 			continue
 		if (luxAny.get(a,0) > 0):
 			continue
-		if (dice.get(10,"isles outpost luxury") == 0):
-			placeOn(a,2,False)
+		if (dice.get(10,"isles outpost luxury") != 0):
+			continue
+		free = len(eligible.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 2):
+			continue
+		placeOn(a,2,False)
 	# Rules 2-4 seed pairs, but a stinting island can leave a new
 	# single behind; re-scan and double any it created.
 	tiles, counts, eligible, openPlots, mains, luxAny = scan()
@@ -427,6 +461,77 @@ def islesBalanceLuxury(iBonusType):
 	for a in counts.keys():
 		if (counts[a] == 1):
 			placeOn(a,1,True)
+
+def islesBalanceCold(iBonusType):
+	'Cold-climate resources (deer, fur) belong to the cold isles. An'
+	'isle holding tundra or snow earns a pair of this resource on its'
+	'cold ground - forest planted when the resource requires one - as'
+	'the harsh climate\'s compensation. Isles without cold ground get'
+	'none: absence there is natural, not a bug.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	eTundra = gc.getInfoTypeForString("TERRAIN_TUNDRA")
+	eSnow = gc.getInfoTypeForString("TERRAIN_SNOW")
+	eFur = gc.getInfoTypeForString("BONUS_FUR")
+
+	def coldScan():
+		coldTiles = {}
+		counts = {}
+		legal = {}
+		openPlots = {}
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				t = p.getTerrainType()
+				if (t != eTundra and t != eSnow):
+					continue
+				# Deer is tundra-only in the XML; snow is useless to it.
+				if (iBonusType != eFur and t == eSnow):
+					continue
+				a = p.getArea()
+				coldTiles[a] = coldTiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						legal.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		# Fur takes snow ground first, leaving tundra to deer.
+		if (iBonusType == eFur):
+			for lst in (legal, openPlots):
+				for a in lst.keys():
+					ranked = []
+					for i,p in enumerate(lst[a]):
+						ranked.append((0 if p.getTerrainType() == eSnow else 1, i, p))
+					ranked.sort()
+					lst[a] = [p for rank,i,p in ranked]
+		return coldTiles, counts, legal, openPlots
+
+	coldTiles, counts, legal, openPlots = coldScan()
+	for a in coldTiles.keys():
+		have = counts.get(a,0)
+		if (have >= 2):
+			continue
+		free = len(legal.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 2 - have):
+			continue # no room for a full pair; leave the isle natural
+		while (have < 2):
+			p = None
+			if (len(legal.get(a,[])) > 0):
+				p = legal[a].pop(0)
+			else:
+				for q in openPlots.get(a,[]):
+					if (islesForceFeature(iBonusType,q)):
+						p = q
+						break
+			if (p is None):
+				break
+			p.setBonusType(iBonusType)
+			have += 1
 
 def addBonusType(argsList):
 	'This function is called by the game for each bonus type and places it.'
@@ -492,6 +597,8 @@ def addBonusType(argsList):
 	# island coverage.
 	if (islesLux):
 		islesBalanceLuxury(iBonusType)
+	elif (CyMap().getCustomMapOption(0) == 8 and iBonusType in islesColdTypes()):
+		islesBalanceCold(iBonusType)
 
 	return None # We've handled this bonus type.
 

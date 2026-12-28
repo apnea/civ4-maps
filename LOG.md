@@ -2,6 +2,10 @@
 
 One section per session; one entry per turn: time, request, what was done, commit. Newest first. Knobs, verification numbers and bug history live in `docs/engineering-log.md`; diffs in git.
 
+## 2026-12-29
+
+- 09:30 — **Report:** no deer or fur anywhere; cold isles should get them on tundra as climate compensation. **Done:** cold-isle pass — isles with tundra/snow earn deer and fur pairs on their cold ground (forest planted on demand, terrain untouched); fur moved from the luxury pass; stub gained XML-faithful terrain/feature gates; fixed a stub leak where seafood extras occupied tundra and crowded out deer; checker requires cold pairs exactly where ground allows. All batteries PASS (`<hash>`), docs in next commit.
+
 ## 2026-12-28
 
 - 20:10 — **Question:** poles show poor climactic adherence — correct? **Answer:** yes but by design: seeds excluded the pole bands so polar biomes never had land; climate code itself is stock. **Done (approved both fixes):** sub-polar rim — ~1 in 3 maps seeds one tundra-edged main isle (~67-79 lat), outposts may use the rim ~1 in 6 attempts; extreme ice-locked rows stay forbidden for all land (growth + bridge guards added after first battery showed land at ~87 lat); preview prints land latitude span. All batteries PASS.

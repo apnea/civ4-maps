@@ -2,6 +2,20 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 — cold resources (deer, fur)
+
+- Complaint: deer and fur never appeared. XML ground truth (base Assets CIV4BonusInfos.xml): deer = tundra + forest only; fur = tundra/snow + forest; also wine = plains, incense = desert, dye/sugar/ivory = jungle-on-grass, silk = forest-on-grass/plains, spices = forest/jungle-on-grass/plains. Warm archipelago isles therefore have no legal ground for deer/fur at all.
+- `islesBalanceCold(iBonusType)`: for each isle with tundra/snow tiles, seed a pair of the cold resource on its cold ground (forest planted via `islesForceFeature`, terrain never changed); skips isles without room for a full pair. Fur runs before deer (XML order) and prefers snow tiles, leaving tundra to deer; deer's scan ignores snow entirely.
+- Fur removed from ISLES_LUXURIES into ISLES_COLD (it can never seed on warm ground).
+- Preview stub now models terrain by latitude band (rim tundra, extreme snow, warm middle grass + plains sprinkles, no desert) and faithful per-type terrain/feature gates in canHaveBonus.
+- Bugs caught by the checker:
+  - Seafood extras landed on tundra LAND tiles: the stub's old permissive fall-through (`return True`) leaked once gates became explicit. Land fall-through is now False; this was silently crowding out deer on polar isles.
+  - Map-level deer expectation refined: deer required only where a cold isle has tundra + min(snow, 2) >= 4 tiles; otherwise fur (tradeable luxury) taking the ground is natural (note, not FAIL).
+  - Absent-luxury arithmetic: exempt types whose ground < 4 tiles map-wide (incense on desert-less maps, wine on plains-less tiny maps); spendable = min(placeable, totalCap/6) — each seeded type costs ~6 capacity units. Tiny maps now note drops instead of false-FAILing.
+  - Rule 4 outpost seeding pre-checks 2 free plots so partial pairs stopped creating lone copies.
+- Verified: standard seeds 1-9 PASS (rim maps carry fur+deer pairs, e.g. seed 1: fur 2, deer 2 on the tundra isle); huge 18-team seeds 1+3 PASS (fur 10/14 copies on 5/7 cold isles); duel/tiny/large PASS with honest scarcity notes; seafood intact.
+- In-game verify items: real ClimateGenerator tundra coverage on rim isles (stub assumes full rim rows are tundra); deer/fur canHaveBonus under AdvCiv XML (mod may differ from base).
+
 ## 2026-12-28 (night) — sub-polar rim and polar outposts
 
 - Question from playtesting: poles showed no climactic adherence. Verified: climate code runs stock (latitude terrain bands + stock `FeatureGenerator` ice), but Isles excluded seeds/lobes/outposts from the top/bottom eighth of the map, so polar biomes never had land to act on. Preview also cannot show terrain/features at all.
