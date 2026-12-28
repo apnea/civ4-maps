@@ -366,6 +366,13 @@ def main():
 			len(main_sizes), opts.teams, len(out_sizes), minSize)
 		print "main sizes: %s" % main_sizes
 		print "outpost sizes: %s" % out_sizes
+		poleDeg = 0.0
+		for i in range(opts.width * opts.height):
+			if island[i] != 0:
+				deg = abs(opts.height / 2.0 - (i // opts.width)) * 180.0 / opts.height
+				if deg > poleDeg:
+					poleDeg = deg
+		print "land latitude span: poleward-most land ~%d deg from the equator" % int(poleDeg + 0.5)
 		# Capacity: one team slot per full minimum-island size of land,
 		# capped at two teams per island, matching placement.
 		capacity = 0

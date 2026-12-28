@@ -872,6 +872,10 @@ class voronoiIslesMap(voronoiMap):
 		# Seed coordinate per outpost id; seeds[] itself holds every
 		# lobe, so it cannot be indexed by outpost id.
 		self.outpostSeed = {}
+		# Sub-polar rim: ~1 in 3 maps lets one main island seed near a
+		# pole (tundra-edged isle); the rim otherwise stays empty ocean.
+		self.polarRim = (self.dice.get(3,"isles polar rim") == 0)
+		self.polarIsland = 0
 		# Island targets sit above the guaranteed floor, with wide dice
 		# per island: 1.0x-2.2x the floor, so some islands are barely
 		# minimum while others are real continents relative to the rest,
@@ -942,8 +946,8 @@ class voronoiIslesMap(voronoiMap):
 			for tries in range(25):
 				x = self.dice.get(self.mapWidth,"isles x seed")
 				y = self.dice.get(self.mapHeight,"isles y seed")
-				if (y <= self.mapHeight/8 or y >= self.mapHeight*7/8):
-					continue # keep clear of the poles
+				if (self.seedYAllowed(y) == False):
+					continue
 				d = self.seedDist(x,y)
 				if (d > bestDist):
 					bestDist = d
@@ -955,7 +959,24 @@ class voronoiIslesMap(voronoiMap):
 				x = self.dice.get(self.mapWidth,"isles x seed")
 				y = self.mapHeight/2 + self.dice.get(self.mapHeight/4,"isles y seed")
 				best = [x,y]
+			if (self.yInPolarRim(best[1])):
+				self.polarIsland = n
 			self.startLobes(n,best[0],best[1],preferred)
+
+	def yInPolarRim(self,y):
+		"The sub-polar rim just inside the excluded pole bands (~67-79 lat)."
+		return ((y > self.mapHeight/16 and y <= self.mapHeight/8)
+			or (y >= self.mapHeight*7/8 and y < self.mapHeight*15/16))
+
+	def seedYAllowed(self,y):
+		if (y > self.mapHeight/8 and y < self.mapHeight*7/8):
+			return True
+		# Sub-polar rim: on some maps one island may seed closer to a
+		# pole, giving the map a tundra-edged isle and real polar
+		# terrain. The extreme rows stay forbidden.
+		if (self.polarRim and self.polarIsland == 0 and self.yInPolarRim(y)):
+			return True
+		return False
 
 	def startLobes(self,n,x,y,preferred):
 		"Claim the first lobe at (x,y) and any extra lobes near it."
@@ -967,8 +988,12 @@ class voronoiIslesMap(voronoiMap):
 			for tries in range(12):
 				lx = (x + self.dice.get(2*off+1,"isles lobe x") - off) % self.mapWidth
 				ly = y + self.dice.get(2*off+1,"isles lobe y") - off
-				if (ly <= self.mapHeight/8 or ly >= self.mapHeight*7/8):
-					continue # keep clear of the poles
+				if (ly > self.mapHeight/16 and ly < self.mapHeight*15/16):
+					if (ly <= self.mapHeight/8 or ly >= self.mapHeight*7/8):
+						if (n != self.polarIsland):
+							continue # polar rim is the polar isle's alone
+				else:
+					continue # extreme rows stay clear of the poles
 				i = lx + ly*self.mapWidth
 				if (self.island[i] != 0):
 					continue
@@ -1083,6 +1108,10 @@ class voronoiIslesMap(voronoiMap):
 					break
 			i = frontier[chosen]
 			del frontier[chosen]
+			# The extreme rows stay empty: on wrap-x maps they are
+			# wall-to-wall ice, so land there would be ice-locked.
+			if (i / self.mapWidth <= self.mapHeight/16 or i / self.mapWidth >= self.mapHeight*15/16):
+				continue
 			# Occasionally postpone a shoreline claim for a ragged coast.
 			if (self.dice.get(9,"isles wobble") == 0):
 				fresh.append(i)
@@ -1183,6 +1212,9 @@ class voronoiIslesMap(voronoiMap):
 						continue
 					if (self.island[k] != 0):
 						continue
+					# Keep bridges inside the band (extreme rows are ice).
+					if (k / self.mapWidth <= self.mapHeight/16 or k / self.mapWidth >= self.mapHeight*15/16):
+						continue
 					if (self.claimable(k,n) == False):
 						continue
 					seen[k] = True
@@ -1282,10 +1314,15 @@ class voronoiIslesMap(voronoiMap):
 		for n in range(1, numOutposts+1):
 			best = None
 			bestDist = -1
+			# ~1 in 6 outpost attempts may use the sub-polar rim, adding
+			# rare poor trade-station islets near the poles.
+			polar = (self.dice.get(6,"isles polar outpost") == 0)
 			for tries in range(40):
 				x = self.dice.get(self.mapWidth,"isles outpost x")
 				y = self.dice.get(self.mapHeight,"isles outpost y")
-				if (y <= self.mapHeight/8 or y >= self.mapHeight*7/8):
+				if (y <= self.mapHeight/16 or y >= self.mapHeight*15/16):
+					continue # the extreme rows stay empty
+				if (polar == False and (y <= self.mapHeight/8 or y >= self.mapHeight*7/8)):
 					continue
 				d = self.seedDist(x,y)
 				if (d > bestDist):

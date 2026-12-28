@@ -2,6 +2,14 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (night) — sub-polar rim and polar outposts
+
+- Question from playtesting: poles showed no climactic adherence. Verified: climate code runs stock (latitude terrain bands + stock `FeatureGenerator` ice), but Isles excluded seeds/lobes/outposts from the top/bottom eighth of the map, so polar biomes never had land to act on. Preview also cannot show terrain/features at all.
+- Sub-polar rim: on ~1 in 3 maps (`polarRim`, dice 3) one main island may seed in `h/16 < y <= h/8` or `7h/8 <= y < 15h/16` (~67-79 lat); claimed via `polarIsland` id; its lobes may follow into the rim. Outposts: ~1 in 6 attempts may draw from the rim (`polar` roll per attempt).
+- Hard floor added during verification: growth (`growOne`) and isthmus bridges (`bridgeComponents`) refuse tiles in the extreme `y <= h/16` / `>= 15h/16` rows - first battery run showed land at ~87 lat, i.e. the ice-locked wrap rows (100% FEATURE_ICE on wrap-x maps, impassable to ships).
+- Preview prints `land latitude span` (poleward-most land, degrees from equator) for landmass 8. No new PASS/FAIL rules; all existing invariants unchanged and enforced.
+- Verified: standard seeds 1-9 PASS, spans 69-76 deg (rim isles visible, e.g. seed 4 at ~73-76); duel/tiny/large-teams PASS; huge PASS at ~77-78 deg. In-game verify item: seafood hook near ice (stub cannot model FEATURE_ICE blocking `canHaveBonus` for fish/crab/clam shallows).
+
 ## 2026-12-28 (evening) — luxury balance pass
 
 - Complaint: luxury spread uneven, dye absent entirely, single copies untradeable. Causes: exe default placer shares by area size (small isles get none); variant's random extras scattered lone copies; feature-gated types (dye needs forest/jungle) can have no legal plot on a feature-poor map.

@@ -16,3 +16,4 @@ This partially supersedes [0001](0001-isles-one-island-per-team.md): its generat
 - A main island count equal to the team count no longer implies solo placement; the preview reports capacity versus teams instead of assuming one island each.
 - Islands grow from 1-4 lobes that merge during growth (unfused lobes are joined by a claimable water-path isthmus), so silhouettes echo the stock script's merged plates rather than single seeded blobs; relief is a coast-distance height field scaled by a per-island ruggedness roll, not a dice sprinkle.
 - Nibbling regenerates shorelines after growth, so coastal silhouettes are no longer a pure record of the growth axis.
+- The absolute pole exclusion was later softened (2026-12-28): on roughly one map in three a single island may seed into a sub-polar rim (~67-79 lat) and outposts may use it rarely, so some maps get tundra-edged isles; the extreme ice-locked rows stay forbidden for all land.
