@@ -749,9 +749,14 @@ def islesLuxuryCoordination():
 			placedPlots = []
 			while (have < 2 and total < 4 and total < cap):
 				p = None
-				if (len(legal.get((t,a),[])) > 0):
-					p = legal[(t,a)].pop(0)
-				else:
+				# Candidate lists were built before earlier types in this
+				# same pass seeded; skip tiles they have since taken.
+				while (len(legal.get((t,a),[])) > 0):
+					cand = legal[(t,a)].pop(0)
+					if (cand.getBonusType(-1) == -1):
+						p = cand
+						break
+				if (p is None):
 					for q in openPlots.get((t,a),[]):
 						if (islesForceFeature(t,q)):
 							p = q
@@ -835,8 +840,8 @@ def addBonusType(argsList):
 	# (extras are skipped for these types), so it sees this type's
 	# final placement and fixes absence, lone copies and lopsided
 	# island coverage.
-	# Isles balanced types: deliberate placement. The luxury pass also
-	# tracks progress; once every luxury type has run, the
+	# Isles balanced types: deliberate placement. The luxury branch
+	# also tracks progress; once every luxury type has run, the
 	# coordination pass tops up isles left with too little.
 	if (islesBalanced):
 		if (iBonusType in islesLuxuryTypes()):
@@ -846,12 +851,12 @@ def addBonusType(argsList):
 			if (len(ISLES_LUX_PENDING) == 0):
 				islesLuxuryCoordination()
 				ISLES_LUX_PENDING = [-2] # fires once per generation
-		elif (iBonusType in islesColdTypes()):
-			islesBalanceCold(iBonusType)
 		elif (iBonusType in islesMineralTypes()):
 			if (iBonusType in ISLES_MINERAL_PENDING):
 				ISLES_MINERAL_PENDING.remove(iBonusType)
 			islesBalanceMinerals(iBonusType)
+		elif (iBonusType in islesColdTypes()):
+			islesBalanceCold(iBonusType)
 
 	return None # We've handled this bonus type.
 
@@ -1341,6 +1346,7 @@ class voronoiIslesMap(voronoiMap):
 		self.nibbleCoasts()
 		self.sowOutposts()
 		self.growOutposts()
+		self.sowArcs()
 		self.shapeIslands()
 		return self.plotTypes
 
@@ -1721,6 +1727,35 @@ class voronoiIslesMap(voronoiMap):
 					queue.append(k)
 		return count == self.sizes[n] - 1
 
+	def sowArcs(self):
+		# Volcanic hotspot arcs: short chains of tiny rocky islets in
+		# open ocean, every islet separation-checked like any other
+		# land. Scenery and exploration targets - no seafood, huts or
+		# endowment; they are not outposts.
+		arcs = self.dice.get(3,"isles arc count")
+		for a in range(arcs):
+			x = self.dice.get(self.mapWidth,"isles arc x")
+			y = self.mapHeight/8 + self.dice.get(self.mapHeight*3/4,"isles arc y")
+			dx, dy = self.axes[self.dice.get(8,"isles arc dir")]
+			steps = 2 + self.dice.get(4,"isles arc length")
+			for s in range(steps):
+				x = (x + dx*(2 + self.dice.get(3,"isles arc step"))) % self.mapWidth
+				y = y + dy*(2 + self.dice.get(3,"isles arc step"))
+				if (y <= self.mapHeight/16 or y >= self.mapHeight*15/16):
+					break
+				nid = self.numIslands + self.numOutposts + a*10 + s + 1
+				while (len(self.sizes) <= nid):
+					self.sizes.append(0)
+				i = x + y*self.mapWidth
+				if (self.island[i] != 0):
+					continue
+				if (self.claimable(i,nid) == False):
+					continue
+				self.island[i] = nid
+				self.sizes[nid] = 1
+				self.lobeSeeds[nid] = [[x, y, 0, 0, 0.5]]
+				self.frontier[nid] = self.neighbours(i)
+
 	def sowOutposts(self):
 		# Small outpost islands between the mains: room for at most one
 		# city, kept as far from every existing island as possible.
@@ -1800,6 +1835,80 @@ class voronoiIslesMap(voronoiMap):
 			frontier = nxt
 		return dist
 
+	def islesSutures(self):
+		# Where lobes fused, the seam is a plate boundary: a ridge of
+		# hills and peaks runs along it, strongest mid-seam, ending at
+		# the coast. This is the collision-mountain look the stock
+		# tectonics produce and pure coast-distance relief cannot.
+		for n in range(1, self.numIslands+1):
+			lobes = self.lobeSeeds.get(n, [])
+			if (len(lobes) < 2):
+				continue
+			for l in range(len(lobes)-1):
+				x0 = lobes[l][0]
+				y0 = lobes[l][1]
+				x1 = lobes[l+1][0]
+				y1 = lobes[l+1][1]
+				steps = max(abs(x1-x0), abs(y1-y0))
+				if (steps == 0):
+					continue
+				for s in range(steps+1):
+					x = x0 + (x1-x0)*s/steps
+					y = y0 + (y1-y0)*s/steps
+					i = x + y*self.mapWidth
+					if (self.island[i] != n):
+						continue
+					half = steps/2.0
+					frac = 0
+					if (half > 0):
+						frac = abs(s - half)/half
+					if (frac <= 0.34):
+						h = self.peakAltitude + self.dice.get(3,"isles suture peak")
+					elif (frac <= 0.67):
+						h = self.hillAltitude + 1 + self.dice.get(3,"isles suture hill")
+					else:
+						h = self.hillAltitude + 1
+					if (h > self.heightMap[i]):
+						self.heightMap[i] = h
+					for k in self.neighbours(i):
+						if (self.island[k] == n and self.dice.get(3,"isles suture flank") == 0):
+							f = self.hillAltitude + 1 + self.dice.get(2,"isles suture flank hill")
+							if (f > self.heightMap[k]):
+								self.heightMap[k] = f
+
+	def islesFaults(self):
+		# Fault lines across main isles, stock-tectonics style: ridges
+		# rise along the line, and the occasional interior lake drops
+		# in where ground subsides.
+		dirs = [(0,-1),(0,1),(-1,0),(1,0)]
+		for n in range(1, self.numIslands+1):
+			if (self.sizes[n] < self.minSize):
+				continue
+			for f in range(1 + self.dice.get(2,"isles fault count")):
+				x = self.dice.get(self.mapWidth,"isles fault x")
+				y = self.dice.get(self.mapHeight,"isles fault y")
+				ci = x + y*self.mapWidth
+				if (self.island[ci] != n):
+					continue
+				dx, dy = dirs[self.dice.get(4,"isles fault dir")]
+				steps = 4 + self.dice.get(6,"isles fault length")
+				for s in range(steps):
+					cx = ci % self.mapWidth + dx
+					cy = ci / self.mapWidth + dy
+					if (cx < 0 or cx >= self.mapWidth or cy < 0 or cy >= self.mapHeight):
+						break
+					ci = cx + cy*self.mapWidth
+					if (self.island[ci] != n):
+						break
+					roll = self.dice.get(10,"isles fault effect")
+					if (roll == 0):
+						if (self.heightMap[ci] > self.landAltitude and self.staysConnected(ci,n)):
+							self.heightMap[ci] = 0
+					elif (roll <= 3):
+						self.heightMap[ci] = self.peakAltitude + self.dice.get(2,"isles fault peak")
+					elif (roll <= 6):
+						self.heightMap[ci] = self.hillAltitude + 1 + self.dice.get(2,"isles fault hill")
+
 	def shapeIslands(self):
 		# A real height field instead of sprinkles: coastal rings stay
 		# low, height climbs with distance from the shore, scaled by a
@@ -1827,6 +1936,8 @@ class voronoiIslesMap(voronoiMap):
 					if (self.staysConnected(i,n)):
 						self.heightMap[i] = 0
 						break
+		self.islesSutures()
+		self.islesFaults()
 		for i in range(self.mapWidth*self.mapHeight):
 			if (self.island[i] > self.numIslands):
 				self.heightMap[i] = self.landAltitude + 1

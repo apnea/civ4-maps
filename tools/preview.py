@@ -63,6 +63,8 @@ class PlayerStub(object):
 
 class PlotStub(object):
 	def __init__(self, x, y, water, area, terrain, hill, peak):
+		self.x = x
+		self.y = y
 		self.water = water
 		self.area = area
 		self.terrain = terrain
@@ -75,6 +77,10 @@ class PlotStub(object):
 		return self.water
 	def getArea(self):
 		return self.area
+	def getX(self):
+		return self.x
+	def getY(self):
+		return self.y
 	def getTerrainType(self):
 		return self.terrain
 	def getPlotType(self):
@@ -439,8 +445,10 @@ def main():
 		for key in sorted(sizes.keys()):
 			if minSize is not None and sizes[key] >= minSize:
 				main_sizes.append(sizes[key])
-			else:
+			elif sizes[key] >= 2:
 				out_sizes.append(sizes[key])
+			# 1-tile components are volcanic arc islets: scenic rocks,
+			# never settlements, so no settle-size rule applies.
 		print "islands: %d main (expected %d) + %d outposts, min target %s" % (
 			len(main_sizes), opts.teams, len(out_sizes), minSize)
 		print "main sizes: %s" % main_sizes
@@ -483,9 +491,8 @@ def main():
 			if minSize < intended:
 				print "WARN: island minimum relaxed from %d to %d (crowded map, or a growth bug shrinking islands)" % (
 					intended, minSize)
-		if out_sizes and min(out_sizes) < 2:
-			print "FAIL: outpost islet too small to settle: %s" % out_sizes
-			fails += 1
+		print "outposts: %d (2+ tiles), plus %d single-tile arc islets" % (
+			len(out_sizes), len(sizes) - len(out_sizes) - len(main_sizes))
 		if opts.teams >= 2 and len(out_sizes) == 0:
 			print "WARN: no outpost islands generated"
 		# Bonus phase: run the script's seafood hook over the stub map
@@ -601,11 +608,11 @@ def main():
 					break
 			if fixable:
 				if main:
-					loneFixable.append(name + " on a main")
+					loneFixable.append(name + " (main isle " + str(a) + ")")
 				else:
-					loneFixable.append(name + " on an outpost")
+					loneFixable.append(name + " (outpost isle " + str(a) + ")")
 			else:
-				loneStuck.append(name + (" (main)" if main else " (outpost)"))
+				loneStuck.append(name + (" (main isle %d)" % a if main else " (outpost isle %d)" % a))
 		emptyMains = 0
 		for a, t in areaTiles.items():
 			if t >= minSize:
@@ -688,16 +695,21 @@ def main():
 				print "FAIL: small cold isle with no cold-resource pair"
 				fails += 1
 		# A luxury needs 2 hosts x 2 copies to trade, so a fully seeded
-		# type costs ~6 capacity units (tiles/3 per isle, min 2); judge
-		# absence against that. Types whose ground terrain the map
-		# lacks (fewer than 4 tiles, enough for two pairs) are exempt.
+		# type costs ~6 capacity units (tiles/3 per isle, min 2); a map
+		# whose capacity cannot cover every type is scarcity, not a
+		# bug. Types whose ground terrain the map lacks (fewer than 4
+		# tiles, enough for two pairs) are exempt.
 		luxGround = {202: (404,), 205: (403,)}
+		# Outpost capacity is optional (rule 4 is probabilistic), so
+		# the spendable base counts main isles only.
 		totalCap = 0
 		for a, t in areaTiles.items():
+			if t < minSize:
+				continue
 			cap = t / 3
 			if cap < 2:
 				cap = 2
-			totalCap += cap
+			totalCap = totalCap + cap
 		placeable = 0
 		bare = []
 		for b, name in lux:

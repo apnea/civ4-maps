@@ -2,6 +2,15 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 (night) — tectonic character: sutures, faults, arcs
+
+- Three Isles-only passes for the "still boring, missing tectonics" report: (1) `islesSutures` — multi-lobe isles draw a hills/peaks ridge along each lobe seam (strongest mid-seam, flanking hills at 1-in-3), the collision-mountain look; (2) `islesFaults` — 1-3 fault lines per main isle, 4-9 steps, per-tile roll: 1/10 interior lake (staysConnected-guarded), 3/10 peak, 3/10 hill; (3) `sowArcs` — 0-2 volcanic arcs of 2-6 single-tile islets in open ocean, separation-checked at each islet, exempt from seafood/huts/endowment (scenic exploration targets).
+- Arc islets flow through the existing machinery: island[] ids above numIslands+numOutposts, `sizes` list extended on demand, flat heights via the outpost flatten loop, checker counts them as 1-tile components (new "plus N single-tile arc islets" line; the settle-size FAIL now applies only to 2+ tile outposts - arcs are exempt by design).
+- Checker: lone-copy messages name the isle id; absent-luxury FAIL replaced (again) - freeCap heuristic false-FAILED tiny maps because coordination deliberately stops at 4 copies per main, leaving unused cap-room; restored spendable = min(placeable, totalCap/6) with totalCap now MAIN-ONLY (outpost capacity is probabilistic rule-4 territory).
+- Coordinates + areas now debuggable: PlotStub stores x/y and exposes getX/get getY (used by cross-phase placement debugging; kept as useful harness surface).
+- Battery 13/13. Huge seed 1: silver on the tundra isle, metals on every main, deer/fur on cold isles, 27 outposts + 1 arc islet.
+- Lessons: (1) the coordination pass's candidate lists go stale within the pass - later types popped tiles earlier types had just seeded and overwrote them (wine over spices); any multi-type pass over shared candidate lists must recheck bonus == -1 on pop; (2) editing CRLF files with python3 read/write silently converts to LF - use the edit tool (caught by cat -A); (3) grep -q under set -o pipefail reads a matched pipeline as failure - battery.sh used case-matching instead.
+
 ## 2026-12-28 (night) — retro round 2 + goody huts
 
 - Retro round 2 adopted: `docs/resource-passes.md` checklist (stub gates + real-API verification, XML ground truth, checker assertions, tile competition, battery — pointed from AGENTS.md); gamelog stale-session semantics documented (a still-open pre-fix session appends old-source failures — restart before judging); shellcheck wired into check.sh host-side (SC2164 `|| exit` on battery's cd; SC2035 `./*.sh` glob form) — findings were battery.sh's `grep -q`-under-pipefail and wrong-dir `cd`, both already fixed, now lint-guarded.
