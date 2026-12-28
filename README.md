@@ -40,10 +40,11 @@ Desktop or WSL2, with paths adjusted accordingly.
 
 ## Maps so far
 
-- `TectonicsIsles.py` — a ninth landmass option, **Isles**: one island
-  per civilization, kept apart until Astronomy, with small one-city
-  outpost islands (guaranteed seafood) in between. The stock Islands
-  option stays stock.
+- `TectonicsIsles.py` — a ninth landmass option, **Isles**: a varied
+  archipelago kept apart until Astronomy. Island sizes and shapes
+  roll widely around a fair per-team floor, and islands big enough
+  seat a second team; small one-city outpost islands (guaranteed
+  seafood) sit in between. The stock Islands option stays stock.
 - Earlier forks of the stock Tectonics script from before the repo
   existed.
 

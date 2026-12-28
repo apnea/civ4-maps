@@ -2,6 +2,15 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-28 — varied Isles
+
+- Knobs: island target roll `10+dice(6)` → `10+dice(12)` (1.0–2.2x floor); elongation `0.5+dice(6)*0.5` → `0.5+dice(8)*0.6`, islands with elong ≥ 3.0 add a spur of `minSize*dice(4)/10`; wobble 1/12 → 1/9; seeding tries 40 → 25 with early accept at 80% of preferred spacing; outpost target `3+dice(2)` → `2+dice(5)`, count `mains+mains/2` → `+dice(1+mains/3)`; relief peaks 1/25 → 1/(16+dice(18)), hills 1/3 → 1/(2+dice(3)), rolled per island; nibble tries per island `sizes/3`, floor = target, connectivity-checked.
+- Placement: capacity `tiles/minSize` capped at 2; shuffled teams zip shuffled slots; stacking fallback when capacity < teams. Start spacing inside a shared island is the exe's `startingPlotRange` via `CvMapGeneratorUtil.findStartingPlot` (verified in base Assets).
+- Verified (all PASS, separation ≥ 4, seafood full, no relaxations): standard 6-team seeds 1–7: sizes 21–44 (floor 21), shared-capable 0–3 islands, closest centroids 8.7–11.8; huge 18-team seeds 1–3: sizes 51–107 (floor 51), 3–5 shared-capable, capacity 21–23 slots; duel 2-team seeds 1–6: sizes 10–21, 0–1 shared-capable; tiny 2-team, large 12p/6t PASS.
+- Lesson: a dice-driven count computed in two places diverges (sowOutposts vs growOutposts rolled different values) — store the roll once (`self.numOutposts`). Caught by review before running.
+- Preview now reports `capacity: N team slots for T teams (S islands shared-capable)` and FAILs when capacity < teams (stacking would follow). mains == teams is still asserted: seeds are never pruned and separation forbids merging.
+- Not yet verified in game: shared-island start spacing and the relaxed-floor interplay need one in-game generation pass before calling the design done.
+
 ## 2026-12-27 (midday) — retro #2 outcomes
 
 - Pre-commit hook now runs `bash -n` over `*.sh` before `check.sh` — would have caught the shipped broken `deploy.sh`.

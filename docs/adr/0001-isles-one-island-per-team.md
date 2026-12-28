@@ -1,6 +1,8 @@
 # Isles generation enforces one island per team, not placement
 
-Stock Tectonics' Islands option approximates the island count (plate count is blended with map surface) and plates merge during the simulation, while its placement step only prefers empty islands — so civs can share islands, islands can be too small to live on, and nothing guarantees ocean separation. TectonicsIsles adds an **Isles** landmass option whose generator grows exactly one island per team to a map-scaled minimum with a hard shore-to-shore water separation, and places one team per island; the stock Islands option keeps its original generation and placement. Guaranteeing the invariant during generation was chosen over patching placement afterwards because placement cannot undo merged or undersized islands once the map exists.
+> Superseded in part by [0002](0002-isles-varied-islands.md): the generation-side enforcement and the guarantees below stay, but islands are no longer strictly one per team; big ones may seat a second team.
+
+Stock Tectonics' Islands option approximates the island count (plate count is blended with map surface) and plates merge during the simulation, while its placement step only prefers empty islands — so civs can share islands, islands can be too small to live on, and nothing guarantees ocean separation. TectonicsIsles adds an **Isles** landmass option whose generator grows one island per team to a map-scaled minimum with a hard shore-to-shore water separation, and places one team per island; the stock Islands option keeps its original generation and placement. Guaranteeing the invariant during generation was chosen over patching placement afterwards because placement cannot undo merged or undersized islands once the map exists.
 
 ## Considered options
 
