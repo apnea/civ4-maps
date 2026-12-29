@@ -2,6 +2,14 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 — retro round 3 follow-through
+
+- Battery restructured: all 14 cases run inside ONE container (was 13 containers). Measured: bare docker spin ≈ 0.4s/invocation; old battery 7.3s (~70% spinup); new battery 2.1s. Labels: the 12p/6t case prints as "large 12p/6t seed 5".
+- py24lint: `DEBUG` in maps/*.py now flagged (proven: probe file caught).
+- check.sh: LOG.md section headers dated in the future now fail the gate (proven: 2026-12-30 header caught, today 2026-12-29). First version silently mis-compared because `grep -o` output kept the `## ` prefix — always verify a new guard actually fires on a planted violation.
+- resource-passes.md step 6: stale candidate lists within a multi-type pass (recheck bonus == -1 on pop) — the wine-over-spices overwrite lesson moved into the checklist.
+- gamelog's first in-game catch handled same round (isHills AttributeError).
+
 ## 2026-12-28 (night) — tectonic character: sutures, faults, arcs
 
 - Three Isles-only passes for the "still boring, missing tectonics" report: (1) `islesSutures` — multi-lobe isles draw a hills/peaks ridge along each lobe seam (strongest mid-seam, flanking hills at 1-in-3), the collision-mountain look; (2) `islesFaults` — 1-3 fault lines per main isle, 4-9 steps, per-tile roll: 1/10 interior lake (staysConnected-guarded), 3/10 peak, 3/10 hill; (3) `sowArcs` — 0-2 volcanic arcs of 2-6 single-tile islets in open ocean, separation-checked at each islet, exempt from seafood/huts/endowment (scenic exploration targets).

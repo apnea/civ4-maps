@@ -29,6 +29,7 @@ DICTCOMP = re.compile(r"\{[^{}]*\bfor\b[^{}]*\}")
 BYTES = re.compile(r"\bb(['\"])")
 OCTAL = re.compile(r"\b0o[0-7]+")
 NON_ASCII = re.compile(r"[^\x00-\x7F]")
+DEBUGGER = re.compile(r"\bDEBUG\b")
 
 SKIP_STARTS = ("if ", "if(", "elif ", "elif(", "else", "else:", "#")
 
@@ -76,6 +77,9 @@ def main():
                 bad += 1
             if DICTCOMP.search(line):
                 print("%s: possible dict/set comprehension (2.7+)" % loc)
+                bad += 1
+            if DEBUGGER.search(line):
+                print("%s: DEBUG print left in map script" % loc)
                 bad += 1
     if bad:
         print("py24lint: %d finding(s)" % bad)

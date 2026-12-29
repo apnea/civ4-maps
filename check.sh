@@ -16,6 +16,20 @@ else
 	echo "shellcheck not found, skipping shell lint" >&2
 fi
 
+# Journal section dates cannot be in the future (the date +%F rule,
+# enforced - this exact error shipped once).
+today=$(date +%F)
+future=""
+while read -r d; do
+	if [ -n "$d" ] && [ "$d" \> "$today" ]; then
+		future="$future $d"
+	fi
+done < <(grep -hoE '^## [0-9]{4}-[0-9]{2}-[0-9]{2}' LOG.md 2>/dev/null | cut -d ' ' -f 2)
+if [ -n "$future" ]; then
+	echo "check: LOG.md section date(s) in the future:$future (today: $today)" >&2
+	exit 1
+fi
+
 docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:2.7 python2 - <<'EOF'
 import glob
 import py_compile
