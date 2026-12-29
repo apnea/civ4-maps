@@ -981,4 +981,5 @@ def main():
 		print "no strict Isles checks for landmass option %d (use --landmass 8)" % opts.landmass
 	sys.exit(1 if fails else 0)
 
-main()
+if __name__ == "__main__":
+	main()

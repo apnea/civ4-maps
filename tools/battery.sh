@@ -15,6 +15,16 @@ docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:
 import subprocess
 import sys
 
+# Unit tests first: canned grids for the corridor helpers fail fast,
+# before the full generator matrix runs.
+proc = subprocess.Popen(["python", "/tools/test_corridors.py"],
+	stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+out = proc.communicate()[0]
+print out.rstrip()
+if "test_corridors: PASS" not in out:
+	print "battery: unit tests failed"
+	sys.exit(1)
+
 # (script, landmass, size, players, teams, seed)
 CASES = [
 	("TectonicsPlus", 8, "standard", 6, 6, s) for s in range(1, 10)

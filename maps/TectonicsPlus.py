@@ -2158,21 +2158,34 @@ class voronoiCorridorsMap(voronoiMap):
 				self.plotTypes[i] = PlotTypes.PLOT_PEAK
 			for i in picks:
 				# Open the pass on both boundary rows: clear the peak
-				# facing it across the seam (same plate pair), then
-				# force both gate tiles flat so the crossing is walkable
-				# ground, not a hill lottery. The gate stays one tile
-				# wide: the wall rows beside it stay peaks, so units
-				# cannot slip around it diagonally.
+				# facing it across the seam, preferring the orthogonal
+				# neighbour so the gate stays one tile wide - clearing
+				# diagonal peaks too would open a wide mouth units
+				# could slip through sideways. The wall rows beside the
+				# gate stay peaks, so the crossing is a chokepoint.
 				pa = self.plateMap[i]
 				self.plotTypes[i] = PlotTypes.PLOT_LAND
+				x = i % self.mapWidth
+				y = i / self.mapWidth
+				orthogonal = None
+				diagonal = None
 				for k in self.neighbours8(i):
 					pb = self.plateMap[k]
 					if (pb == pa or self.isLandPlate(pb) == False):
 						continue
 					if (self.plotTypes[k] != PlotTypes.PLOT_PEAK):
 						continue
-					self.plotTypes[k] = PlotTypes.PLOT_LAND
-				self.passSeeds.append([i % self.mapWidth, i / self.mapWidth])
+					kx = k % self.mapWidth
+					ky = k / self.mapWidth
+					if (abs(kx - x) + abs(ky - y) == 1):
+						orthogonal = k
+					elif (diagonal is None):
+						diagonal = k
+				if (orthogonal is not None):
+					self.plotTypes[orthogonal] = PlotTypes.PLOT_LAND
+				elif (diagonal is not None):
+					self.plotTypes[diagonal] = PlotTypes.PLOT_LAND
+				self.passSeeds.append([x, y])
 
 	def labelWalk(self):
 		# Flood fill the walkable graph (land minus peaks) into
