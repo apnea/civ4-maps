@@ -25,35 +25,33 @@ if "test_corridors: PASS" not in out:
 	print "battery: unit tests failed"
 	sys.exit(1)
 
-# (script, landmass, size, players, teams, seed)
+# (script, landmass, size, players, teams, seed, constraint)
+# constraint: Corridors only (0 low, 1 medium, 2 high); Isles ignores it.
 CASES = [
-	("TectonicsPlus", 8, "standard", 6, 6, s) for s in range(1, 10)
+	("TectonicsPlus", 8, "standard", 6, 6, s, 1) for s in range(1, 10)
 ] + [
-	("TectonicsPlus", 8, "huge", 18, 18, 1),
-	("TectonicsPlus", 8, "huge", 18, 18, 3),
-	("TectonicsPlus", 8, "duel", 2, 2, 4),
-	("TectonicsPlus", 8, "tiny", 2, 2, 9),
-	("TectonicsPlus", 8, "large", 12, 6, 5),
+	("TectonicsPlus", 8, "huge", 18, 18, 1, 1),
+	("TectonicsPlus", 8, "huge", 18, 18, 3, 1),
+	("TectonicsPlus", 8, "duel", 2, 2, 4, 1),
+	("TectonicsPlus", 8, "tiny", 2, 2, 9, 1),
+	("TectonicsPlus", 8, "large", 12, 6, 5, 1),
 ] + [
-	("TectonicsPlus", 9, "standard", 6, 6, s) for s in range(1, 6)
+	("TectonicsPlus", 9, "standard", 6, 6, s, 1) for s in range(1, 6)
 ] + [
-	("TectonicsPlus", 9, "standard", 6, 6, s) for s in range(1, 6)
-] + [
-	("TectonicsPlus", 9, "huge", 18, 18, 1),
-	("TectonicsPlus", 9, "duel", 2, 2, 4),
-	("TectonicsPlus", 9, "tiny", 2, 2, 9),
-	("TectonicsPlus", 9, "large", 12, 6, 5),
+	("TectonicsPlus", 9, "huge", 18, 18, 1, 1),
+	("TectonicsPlus", 9, "duel", 2, 2, 4, 1),
+	("TectonicsPlus", 9, "tiny", 2, 2, 9, 1),
+	("TectonicsPlus", 9, "large", 12, 6, 5, 1),
+	("TectonicsPlus", 9, "standard", 6, 6, 2, 0),
+	("TectonicsPlus", 9, "standard", 6, 6, 4, 2),
 ]
 
 failed = 0
-for script, landmass, size, players, teams, seed in CASES:
+for script, landmass, size, players, teams, seed, constraint in CASES:
 	label = "%s %s seed %d" % (script, size, seed)
 	if teams != players:
 		label = "%s %s %dp/%dt seed %d" % (script, size, players, teams, seed)
-	constraint = 1
-	if script == "TectonicsPlus" and landmass == 9 and seed in (2, 4):
-		# Constraint-dial regression cases: Low and High throw.
-		constraint = 0 if seed == 2 else 2
+	if landmass == 9 and constraint != 1:
 		label += " constraint %d" % constraint
 	cmd = ["python", "/tools/preview.py",
 		"--script", script, "--landmass", str(landmass),

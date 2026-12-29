@@ -4,6 +4,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
+- 17:00 — **Retro round 5 (findings 1-3).** ADR 0006: Corridor dials use a static option count (records the -1 desync discovery, dynamic/hidden/merged alternatives rejected). game-environment.md: py2 `/` integer-division trap added to the Python bullet (the water-dial bug). battery.sh: CASES carry an explicit constraint column (also fixed a duplicated Corridors block from an earlier edit); 25 cases, PASS.
+
 - 16:46 — **In-game verification:** dialogue fixed — Constraint and Water hold selections under Corridors, other landmasses unaffected, gamelog clean. Corridors feature set complete: wall network, passes, region-fair starts, pass endowment, Constraint + Water dials. (`734f13c`)
 
 - 16:38 — **Dialogue bug root-caused and fixed.** File-logging debug build revealed the exe re-queries all option hooks on every selection change and passes **-1** (unset) for options during re-renders — the dynamic option count keyed on the landmass desynced bindings, so dials reverted to defaults (and the constraint row showed everywhere). **Fix:** static option count of 4; Constraint/Water rows stay visible but inert on other landmasses (prefixed "Corridor"). Verified facts recorded in game-environment.md (dialogue re-query + -1 semantics; NiTextOut paints the screen, not the log — hook tracing must append to a file). Debug logging removed, stale `TectonicsPlusDlg.log` deleted, `getNumHiddenCustomMapOptions` declared (0). Gates + battery PASS, deployed — awaiting in-game dialogue re-check.
