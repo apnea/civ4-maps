@@ -4,6 +4,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
+- 13:47 — **In-game verification:** Corridors generated in game, dropdown present, gamelog clean (PythonErr no new bytes, no script failures since last check). Verify queue closed. (`232223a`)
+
 - 14:05 — **Request:** Corridors — new landmass option in TectonicsPlus based on Lakes + Gemini techniques, constraining unit movement to few paths, with a way to measure that constraint. **Done (full scope as planned):** option 9 "Corridors": Lakes plate counts scaled to teams; noise peaks demoted (only deliberate walls impassable); 8-connected ridge walls along every continental plate seam (both boundary rows, unslippable diagonally); 1-2 passes punched per seam; `connectRegions` clears wall paths until every landmass is one walkable component; region-fair starts (plate regions = seats, floor-gated, max 2 teams/region); every pass gets horses/iron or a goody hut. Checker: option-9 audits (reachability, seats vs floor, pass walkable+served, mean detour graph-hops/straight-line); stub gained horse/iron from XML ground truth. Trials found + fixed: checker sealed-count bug (counted tiles not components), BFS self-find bug (pocket "found" its own tiles), Gemini massifs fragmenting the walkable graph (demoteNoise). Battery 23/23, extended 21/21, detours 1.16-2.08 (`232223a`); deploy + in-game check pending.
 
 - 12:32 — **Request:** remove references to removed maps (FracturedIsles, Tectonics_2) from README. **Done:** both history bullets dropped; README now lists only shipped scripts (TectonicsPlus, Gemini, GeminiBonus).
