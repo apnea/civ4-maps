@@ -56,7 +56,10 @@ Desktop or WSL2, with paths adjusted accordingly.
   goody hut. A **Corridor Constraint** dial (Low/Medium/High, third
   map option) scales the network: Low = few walls, wide-open terrain
   (mean detour ~1.2); High = dense wall grid, one gate per seam
-  (~2.2); Medium in between (~1.8).
+  (~2.2); Medium in between (~1.8). A **Corridor Water** dial
+  (Low/Medium/High) sets the share of the map under water — Medium
+  aims at Lakes' 30%; both dials show only when Corridors is the
+  selected landmass, which is also the default.
 - Earlier forks of the stock Tectonics script by Laurent Di Cesare,
   predating the repo. All share his plate-tectonic core; each varies
   one knob:

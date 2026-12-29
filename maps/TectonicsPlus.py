@@ -217,12 +217,13 @@ def isSeaLevelMap():
 	return 0
 
 def getNumCustomMapOptions():
-	# The Constraint dial exists for Corridors only: the dialogue gets
-	# two options unless Corridors is the selected landmass. If the exe
-	# does not re-query this on selection change, the stale third row
-	# lingers - harmless, since only the Corridors generator reads it.
+	# The Constraint and Water dials exist for Corridors only: the
+	# dialogue gets two options unless Corridors is the selected
+	# landmass. If the exe does not re-query this on selection change,
+	# the stale rows linger - harmless, since only the Corridors
+	# generator reads them.
 	if (CyMap().getCustomMapOption(0) == 9):
-		return 3
+		return 4
 	return 2
 
 def getCustomMapOptionName(argsList):
@@ -231,6 +232,8 @@ def getCustomMapOptionName(argsList):
 		translated_text = unicode(CyTranslator().getText("TXT_KEY_MAP_SCRIPT_LANDMASS_TYPE", ()))
 	elif (index == 2):
 		translated_text = "Corridor Constraint"
+	elif (index == 3):
+		translated_text = "Corridor Water"
 	else:
 		translated_text = unicode(CyTranslator().getText("TXT_KEY_MAP_SCRIPT_ARITITY", ()))
 	return translated_text
@@ -239,7 +242,7 @@ def getNumCustomMapOptionValues(argsList):
 	index = argsList[0]
 	if (index == 0):
 		return 10
-	elif (index == 2):
+	elif (index == 2 or index == 3):
 		return 3
 	else:
 		return 4
@@ -290,6 +293,10 @@ def getCustomMapOptionDescAt(argsList):
 	elif (iOption == 2):
 		# Corridor Constraint (Corridors only): Low/Medium/High.
 		return ["Low", "Medium", "High"][iSelection]
+	elif (iOption == 3):
+		# Corridor Water (Corridors only): share of the map under
+		# water. Medium aims at Lakes' 30%.
+		return ["Low", "Medium", "High"][iSelection]
 	else:
 		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
 
@@ -299,6 +306,8 @@ def getCustomMapOptionDefault(argsList):
 		return 9 # Corridors: the variant this script exists for
 	elif (iOption == 2):
 		return 1 # Medium constraint
+	elif (iOption == 3):
+		return 1 # Medium water: Lakes' 30%
 	else:
 		return 2 # wet
 
@@ -2070,8 +2079,13 @@ class voronoiCorridorsMap(voronoiMap):
 		else:
 			continents = 1 + teams*3
 			self.passCap = 2 # wanted = 1 + dice(2)
-		# Almost no sea plates keep the map land-heavy, rare hotspots
-		# keep the interior quiet.
+		# The Water dial: Low/Medium/High map option 3. Sea plate count
+		# barely moves the water share (uplift spreads land over the
+		# sea floor), so the dial instead scales sea-plate growth size
+		# in sowSeeds - plateSize drives each plate's share of the
+		# surface during fillPlates. Medium aims at Lakes' 30%.
+		self.water = CyMap().getCustomMapOption(3)
+		# Rare hotspots keep the interior quiet.
 		voronoiMap.__init__(self,continents,teams-1,1600)
 		self.numIslands = teams
 		self.floor = islesMinIslandSize()
@@ -2081,6 +2095,51 @@ class voronoiCorridorsMap(voronoiMap):
 		self.seams = {}
 		self.seamPasses = {}
 		self.passSeeds = []
+
+	def sowSeeds(self):
+		# The Water dial scales sea-plate growth before the base class
+		# fills the map. neighbour() rolls 20 here (base class: 10), so
+		# a sea plate scaled past 10 keeps growing faster instead of
+		# saturating - plateSize is the per-step growth probability.
+		# Medium aims at Lakes' 30%.
+		voronoiMap.sowSeeds(self)
+		factor = 0.4
+		if (self.water == 0):
+			factor = 0.0 # sea plates never grow: almost no water
+		elif (self.water == 2):
+			factor = 3.0
+		for i in range(self.numSeaPlates):
+			self.plateSize[i] = int(self.plateSize[i] * factor)
+
+	def neighbour(self,x,y):
+		# Base class growth rule with a 20-sided roll so scaled
+		# plateSize (Water dial) keeps headroom above the cap.
+		roll = self.dice.get(20,"Some randomness in plate shapes")
+		leftX = x-1
+		if (leftX < 0):
+			leftX = self.mapWidth - 1
+		left = self.plateMap[leftX + y*self.mapWidth]
+		if (left != 0):
+			if (roll <= self.plateSize[left]):
+				return left
+		rightX = x+1
+		if (rightX >= self.mapWidth):
+			rightX = 0
+		right = self.plateMap[rightX + y*self.mapWidth]
+		if (right != 0):
+			if (roll <= self.plateSize[right]):
+				return right
+		if (y>0):
+			top = self.plateMap[x + (y-1)*self.mapWidth]
+			if (top != 0):
+				if (roll <= self.plateSize[top]):
+					return top
+		if (y<self.mapHeight - 2):
+			bottom = self.plateMap[x + (y+1)*self.mapWidth]
+			if (bottom != 0):
+				if (roll <= self.plateSize[bottom]):
+					return bottom
+		return 0
 
 	def generate(self):
 		self.sowSeeds()

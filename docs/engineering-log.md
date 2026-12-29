@@ -157,6 +157,18 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
   distance between region reps). Stub `canHaveBonus` models horse/iron
   (ids 215/216; strategic excluded from the luxury set).
 - Tuning knob: passes per seam `wanted = 1 + dice(2)` in `drawWalls`.
+- Water dial (map option 3, Corridors only; default Medium): sea-plate
+  growth scaling in the corridors `sowSeeds` override — plate count is
+  a weak lever (uplift spreads land over the sea floor), so the dial
+  scales sea `plateSize` (the per-step growth probability) instead, and
+  the corridors `neighbour` override rolls 20 (base: 10) so scaled
+  sizes keep headroom above the roll cap. Factors: Low 0.0 (sea plates
+  stay seed dots), Medium 0.4, High 3.0. Verified water share
+  (standard, seeds 1-5): Low 27%, Medium 31% (target: Lakes' 30%),
+  High 59%. Pitfalls hit: plateSize saturates at the 10-roll cap
+  (factor 3 did nothing); Python 2 integer division made `1/5` and
+  `2/3` both 0 (Low and Medium generated identical maps); the
+  `max(1, size)` clamp put a 29% floor under Low.
 - Constraint dial (map option 2, Corridors only; default Medium):
   Low = `1 + teams` continents, passCap 3; Medium = `1 + teams*3`,
   passCap 2; High = `1 + teams*5`, passCap 1. First throw (teams*2 /

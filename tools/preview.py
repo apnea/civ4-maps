@@ -399,6 +399,8 @@ def main():
 		help="0 arid, 1 normal, 2 wet, 3 no-ice (script default)")
 	p.add_option("--constraint", type="int", default=1,
 		help="Corridors constraint: 0 low, 1 medium, 2 high")
+	p.add_option("--water", type="int", default=1,
+		help="Corridors water: 0 low, 1 medium (30%), 2 high")
 	p.add_option("--seed", type="int", default=1)
 	p.add_option("--check", action="store_true", default=False)
 	p.add_option("--quiet", action="store_true", default=False)
@@ -422,7 +424,7 @@ def main():
 	gc = GlobalContextStub()
 	gc.game = GameStub(opts.players, opts.teams, opts.seed)
 	gc.map = MapStub(opts.width, opts.height,
-		[opts.landmass, opts.aridity, opts.constraint])
+		[opts.landmass, opts.aridity, opts.constraint, opts.water])
 	installStubs(gc)
 
 	path = "maps/%s.py" % opts.script
@@ -895,6 +897,8 @@ def main():
 			fails += 1
 		else:
 			print "reachability: every landmass is one walkable component"
+		water = 100 * sum(1 for i in range(total) if plotTypes[i] == 0) / total
+		print "water coverage: %d%% (dial %d)" % (water, opts.water)
 		# Regions and seating capacity from the published region map.
 		regionOf = g.get("CORRIDOR_REGION_OF")
 		floor = g.get("CORRIDOR_FLOOR")

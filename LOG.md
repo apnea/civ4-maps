@@ -2,7 +2,11 @@
 
 One section per session; one entry per turn: time, request, what was done, commit. Newest first. Knobs, verification numbers and bug history live in `docs/engineering-log.md`; diffs in git.
 
-## 2026-12-29
+- 16:20 — **Request:** water-coverage option for Corridors, default 30%. **Done:** fourth custom option "Corridor Water" (Low/Medium/High, Corridors-only like the Constraint dial, default Medium). Sea plate count proved a weak lever (Low 32 / Med 41 / High 63, target 30 missed); the dial instead scales sea-plate growth size (`sowSeeds` override + `neighbour` 20-roll override for headroom over the roll cap). Calibration: Low 27% / Medium 31% / High 59% (standard seeds 1-5, all PASS). preview prints water %, gained `--water`; test fixture passes the option. Pitfalls logged: plateSize roll-cap saturation, py2 integer division collapsing the dial (`1/5 == 2/3 == 0`), max(1) clamp floor. Battery 28 PASS, deployed. (`55e863f`)
+
+- 16:20 — **Request:** water-coverage option for Corridors, default 30%. **Done:** fourth custom option "Corridor Water" (Low/Medium/High, Corridors-only like the Constraint dial, default Medium). Sea plate count proved a weak lever (Low 32 / Med 41 / High 63, target 30 missed); the dial instead scales sea-plate growth size (`sowSeeds` override + `neighbour` 20-roll override for headroom over the roll cap). Calibration: Low 27% / Medium 31% / High 59% (standard seeds 1-5, all PASS). preview prints water %, gained `--water`; test fixture passes the option. Pitfalls logged: plateSize roll-cap saturation, py2 integer division collapsing the dial (`1/5 == 2/3 == 0`), max(1) clamp floor. Battery 28 PASS, deployed. (`<hash>`)
+
+- 16:05 — **In-game verification:** dynamic dialogue works (Constraint row only under Corridors), Corridors opens as default, gamelog clean. AGENTS.md gains the deploy-after-build rule. Next: water-coverage dial. (`d997eec`)
 
 - 15:55 — **In-game report:** Constraint dropdown shows for all landmasses (static hooks). **Done:** `getNumCustomMapOptions` now dynamic (2 options unless Corridors selected — exe re-query behaviour unverified, in-game test pending; if the stale row lingers, revert + document as BTS quirk); Corridors is now the default landmass (was Isles). Gates + tests PASS, deployed. Awaiting in-game dialogue check.
 
