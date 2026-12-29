@@ -15,19 +15,31 @@ docker run --rm -i -v "$PWD/maps:/maps:ro,z" -v "$PWD/tools:/tools:ro,z" python:
 import subprocess
 import sys
 
+# (script, landmass, size, players, teams, seed)
 CASES = [
-	("standard", 6, 6, s) for s in range(1, 10)
+	("TectonicsPlus", 8, "standard", 6, 6, s) for s in range(1, 10)
 ] + [
-	("huge", 18, 18, 1), ("huge", 18, 18, 3),
-	("duel", 2, 2, 4), ("tiny", 2, 2, 9), ("large", 12, 6, 5),
+	("TectonicsPlus", 8, "huge", 18, 18, 1),
+	("TectonicsPlus", 8, "huge", 18, 18, 3),
+	("TectonicsPlus", 8, "duel", 2, 2, 4),
+	("TectonicsPlus", 8, "tiny", 2, 2, 9),
+	("TectonicsPlus", 8, "large", 12, 6, 5),
+] + [
+	("TectonicsPlus", 9, "standard", 6, 6, s) for s in range(1, 6)
+] + [
+	("TectonicsPlus", 9, "huge", 18, 18, 1),
+	("TectonicsPlus", 9, "duel", 2, 2, 4),
+	("TectonicsPlus", 9, "tiny", 2, 2, 9),
+	("TectonicsPlus", 9, "large", 12, 6, 5),
 ]
 
 failed = 0
-for size, players, teams, seed in CASES:
-	label = "%s seed %d" % (size, seed)
+for script, landmass, size, players, teams, seed in CASES:
+	label = "%s %s seed %d" % (script, size, seed)
 	if teams != players:
-		label = "%s %dp/%dt seed %d" % (size, players, teams, seed)
+		label = "%s %s %dp/%dt seed %d" % (script, size, players, teams, seed)
 	cmd = ["python", "/tools/preview.py",
+		"--script", script, "--landmass", str(landmass),
 		"--size", size, "--players", str(players),
 		"--teams", str(teams), "--seed", str(seed),
 		"--quiet", "--check"]

@@ -113,6 +113,20 @@ ISLES_AREA_OF = None
 # and consumed by addBonusType to give each outpost seafood.
 ISLES_OUTPOST_SEEDS = []
 
+# Corridors generator publications: walkable tile per index (1 walkable,
+# 0 water or peak), continental-plate region per land tile (0 = water),
+# pass seeds (the punched gates), and the per-region walkable tile floor
+# used for seating.
+CORRIDOR_WALK_OF = None
+CORRIDOR_REGION_OF = None
+CORRIDOR_PASSES = []
+CORRIDOR_FLOOR = 0
+
+# Team id -> corridor region id, built on the first findStartingPlot
+# call. The checker recomputes seating from the map, so this is for
+# the game only.
+CORRIDOR_SEATED = None
+
 # Happy-resource bonus types the Isles luxury balance pass spreads
 # across the islands. Types a mod has dropped resolve to -1 and are
 # skipped. Fur is not here: it is terrain-gated to tundra/snow and
@@ -216,7 +230,7 @@ def getCustomMapOptionName(argsList):
 def getNumCustomMapOptionValues(argsList):
 	index = argsList[0]
 	if (index == 0):
-		return 9
+		return 10
 	else:
 		return 4
 
@@ -260,6 +274,8 @@ def getCustomMapOptionDescAt(argsList):
 			# TXT_KEY_MAP_SCRIPT_ISLES has no game text entry; an
 			# untranslated key would display as its raw string.
 			return "Isles"
+		if (iSelection == 9):
+			return "Corridors"
 		return unicode(CyTranslator().getText(selection_names[iSelection], ()))
 	else:
 		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
@@ -314,6 +330,22 @@ def islesOutpostSeafood(iBonusType):
 			continue
 		pick = dice.get(len(candidates),"isles outpost seafood")
 		candidates[pick].setBonusType(iBonusType)
+
+def corridorsPassBonus(iBonusType):
+	'Claim every corridor pass tile that can carry this strategic'
+	'resource and carries none yet. Passes forced to flat ground take'
+	'horses on grass/plains/tundra; iron picks up whatever ground'
+	'remains. Called from addBonusType for BONUS_HORSE and BONUS_IRON.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	iW = map.getGridWidth()
+	iH = map.getGridHeight()
+	for seed in CORRIDOR_PASSES:
+		p = map.plot(seed[0], seed[1])
+		if (p.getBonusType(-1) != -1):
+			continue
+		if (p.canHaveBonus(iBonusType, False)):
+			p.setBonusType(iBonusType)
 
 def islesLuxuryTypes():
 	'Resolve the luxury bonus list to ids; unknown types are dropped.'
@@ -794,6 +826,18 @@ def addBonusType(argsList):
 		if (iBonusType in seafood):
 			islesOutpostSeafood(iBonusType)
 
+	# Corridors: pass tiles get a strategic resource so the gates are
+	# contested. Horses (flat grass/plains/tundra ground) are the
+	# prize; iron claims whatever ground horses reject. Both hooks
+	# skip passes already served.
+	if (CyMap().getCustomMapOption(0) == 9):
+		strategic = [
+			gc.getInfoTypeForString("BONUS_HORSE"),
+			gc.getInfoTypeForString("BONUS_IRON"),
+		]
+		if (iBonusType in strategic):
+			corridorsPassBonus(iBonusType)
+
 	# Let the game place its default bonuses for this type first.
 	CyPythonMgr().allowDefaultImpl()
 
@@ -868,8 +912,14 @@ def addGoodies():
 	gc = CyGlobalContext()
 	map = CyMap()
 	CyPythonMgr().allowDefaultImpl()
-	if (CyMap().getCustomMapOption(0) != 8):
-		return
+	landmass = CyMap().getCustomMapOption(0)
+	if (landmass == 8):
+		islesGoodies(gc, map)
+	elif (landmass == 9):
+		corridorsGoodies(gc, map)
+	return
+
+def islesGoodies(gc, map):
 	eHut = gc.getInfoTypeForString("IMPROVEMENT_GOODY_HUT")
 	if (eHut == -1):
 		return
@@ -914,6 +964,25 @@ def addGoodies():
 			source = fallback
 		pick = dice.get(len(source),"isles outpost goody hut")
 		source[pick].setImprovementType(eHut)
+	return None
+
+def corridorsGoodies(gc, map):
+	'Every corridor pass without a bonus gets a goody hut: the gate is'
+	'a destination worth reaching. Passes are flat ground by'
+	'construction, so flat-only hut rules fit directly.'
+	eHut = gc.getInfoTypeForString("IMPROVEMENT_GOODY_HUT")
+	if (eHut == -1):
+		return
+	dice = gc.getGame().getMapRand()
+	for seed in CORRIDOR_PASSES:
+		p = map.plot(seed[0], seed[1])
+		if (p.getImprovementType() == eHut):
+			continue
+		if (p.getImprovementType() != -1):
+			continue
+		if (p.isWater() or p.getPlotType() != PlotTypes.PLOT_LAND):
+			continue
+		p.setImprovementType(eHut)
 	return None
 
 class NoIceFeatureGenerator(FeatureGenerator):
@@ -1964,6 +2033,239 @@ class voronoiIslesMap(voronoiMap):
 				flat.remove(i)
 				self.plotTypes[i] = PlotTypes.PLOT_HILLS
 
+class voronoiCorridorsMap(voronoiMap):
+	"Lakes-style land-heavy layout through the Gemini-tuned pipeline,"
+	"then deliberate walls: every seam between two continental plates"
+	"raises an 8-connected ridge of peaks, and only a few punched"
+	"passes per seam let units cross. The result is a corridor network"
+	"whose constraint the preview checker quantifies (regions, passes,"
+	"reachability, detour)."
+	def __init__(self,teams):
+		# Lakes plate counts, scaled to teams: many continental plates
+		# give many natural regions, almost no sea plates keep the map
+		# land-heavy, rare hotspots keep the interior quiet.
+		voronoiMap.__init__(self,1+teams*3,teams-1,1600)
+		self.numIslands = teams
+		self.floor = islesMinIslandSize()
+		# Per-seam record, keyed by the sorted plate pair: candidate
+		# seam tiles (land facing the other plate over land) and the
+		# punched pass tiles.
+		self.seams = {}
+		self.seamPasses = {}
+		self.passSeeds = []
+
+	def generate(self):
+		self.sowSeeds()
+		self.fillPlates()
+		self.movePlates(true)
+		self.erode()
+		self.movePlates(false)
+		self.blur()
+		self.addFaults()
+		self.hotspots()
+		self.createMap()
+		self.finalizeMap()
+		self.demoteNoise()
+		self.drawWalls()
+		self.connectRegions()
+		self.publish()
+		return self.plotTypes
+
+	def demoteNoise(self):
+		# The pipeline's peaks are noise here: collision massifs,
+		# fault ridges and hotspot cones would fragment the walkable
+		# graph everywhere and drown the deliberate walls. Demote them
+		# to hills - the map keeps its rugged look, but the only
+		# impassable terrain left is the corridor wall network.
+		for i in range(self.mapWidth*self.mapHeight):
+			if (self.plotTypes[i] == PlotTypes.PLOT_PEAK):
+				self.plotTypes[i] = PlotTypes.PLOT_HILLS
+
+	def neighbours8(self,i):
+		x = i % self.mapWidth
+		y = i / self.mapWidth
+		out = []
+		for dy in (-1,0,1):
+			ny = y + dy
+			if (ny < 0 or ny >= self.mapHeight):
+				continue
+			for dx in (-1,0,1):
+				if (dx == 0 and dy == 0):
+					continue
+				out.append((x + dx) % self.mapWidth + ny*self.mapWidth)
+		return out
+
+	def isLandPlate(self,pa):
+		return (pa >= self.numSeaPlates)
+
+	def stepDist(self,i,j):
+		dx = abs((i % self.mapWidth) - (j % self.mapWidth))
+		if (dx > self.mapWidth/2):
+			dx = self.mapWidth - dx
+		dy = abs((i / self.mapWidth) - (j / self.mapWidth))
+		if (dx > dy):
+			return dx
+		return dy
+
+	def walkable(self,i):
+		pt = self.plotTypes[i]
+		return (pt != PlotTypes.PLOT_OCEAN and pt != PlotTypes.PLOT_PEAK)
+
+	def drawWalls(self):
+		# Collect the seam of every adjacent land-plate pair: land
+		# tiles (any of whose 8 neighbours belongs to another land
+		# plate over land), then raise the whole seam to peaks except
+		# the punched passes. Both boundary rows are collected, so the
+		# wall is two tiles thick where the seam runs straight and
+		# cannot be slipped diagonally.
+		for i in range(self.mapWidth*self.mapHeight):
+			pa = self.plateMap[i]
+			if (self.isLandPlate(pa) == False):
+				continue
+			if (self.plotTypes[i] == PlotTypes.PLOT_OCEAN):
+				continue
+			for k in self.neighbours8(i):
+				pb = self.plateMap[k]
+				if (pb == pa or self.isLandPlate(pb) == False):
+					continue
+				if (self.plotTypes[k] == PlotTypes.PLOT_OCEAN):
+					continue
+				key = (min(pa,pb), max(pa,pb))
+				if (self.seams.has_key(key) == False):
+					self.seams[key] = []
+				if (i not in self.seams[key]):
+					self.seams[key].append(i)
+				break
+		for key in self.seams.keys():
+			tiles = self.seams[key]
+			wanted = 1 + self.dice.get(2,"corridor pass count")
+			picks = []
+			guard = 0
+			while (len(picks) < wanted and guard < 40):
+				guard += 1
+				i = tiles[self.dice.get(len(tiles),"corridor pass site")]
+				ok = True
+				for j in picks:
+					if (self.stepDist(i,j) < 4):
+						ok = False
+						break
+				if (ok):
+					picks.append(i)
+			self.seamPasses[key] = picks
+			for i in tiles:
+				if (i in picks):
+					continue
+				self.plotTypes[i] = PlotTypes.PLOT_PEAK
+			for i in picks:
+				# Open the pass on both boundary rows: clear the peak
+				# facing it across the seam (same plate pair), then
+				# force both gate tiles flat so the crossing is walkable
+				# ground, not a hill lottery. The gate stays one tile
+				# wide: the wall rows beside it stay peaks, so units
+				# cannot slip around it diagonally.
+				pa = self.plateMap[i]
+				self.plotTypes[i] = PlotTypes.PLOT_LAND
+				for k in self.neighbours8(i):
+					pb = self.plateMap[k]
+					if (pb == pa or self.isLandPlate(pb) == False):
+						continue
+					if (self.plotTypes[k] != PlotTypes.PLOT_PEAK):
+						continue
+					self.plotTypes[k] = PlotTypes.PLOT_LAND
+				self.passSeeds.append([i % self.mapWidth, i / self.mapWidth])
+
+	def labelWalk(self):
+		# Flood fill the walkable graph (land minus peaks) into
+		# components. One component per landmass is the guarantee: a
+		# second component means a walled-off region with no pass.
+		seen = [0] * (self.mapWidth*self.mapHeight)
+		comps = []
+		for start in range(self.mapWidth*self.mapHeight):
+			if (seen[start] or self.walkable(start) == False):
+				continue
+			comp = []
+			queue = [start]
+			seen[start] = 1
+			while (len(queue) > 0):
+				i = queue.pop()
+				comp.append(i)
+				for k in self.neighbours8(i):
+					if (seen[k] or self.walkable(k) == False):
+						continue
+					seen[k] = 1
+					queue.append(k)
+			comps.append(comp)
+		return comps
+
+	def connectRegions(self):
+		# Punch extra passes until every landmass is one walkable
+		# component. For each pocket still sealed off, walk a path
+		# over land from the pocket to any other component - peaks
+		# count as ground for the path - and clear the peaks along it
+		# into a one-tile-wide gate. Sea-separated components need no
+		# bridge; the ocean already blocks.
+		for guard in range(20):
+			comps = self.labelWalk()
+			if (len(comps) <= 1):
+				return
+			compOf = {}
+			largest = 0
+			for c,comp in enumerate(comps):
+				for i in comp:
+					compOf[i] = c
+				if (len(comp) > len(comps[largest])):
+					largest = c
+			opened = 0
+			for c,comp in enumerate(comps):
+				if (c == largest):
+					continue
+				parent = {comp[0]: None}
+				queue = [comp[0]]
+				found = None
+				while (len(queue) > 0 and found is None):
+					nxt = []
+					for i in queue:
+						for k in self.neighbours8(i):
+							if (parent.has_key(k)):
+								continue
+							if (self.plotTypes[k] == PlotTypes.PLOT_OCEAN):
+								continue
+							parent[k] = i
+							if (compOf.has_key(k) and compOf[k] != c):
+								found = k
+								break
+							nxt.append(k)
+					if (found is not None):
+						break
+					queue = nxt
+				if (found is None):
+					continue # ocean-separated: a different landmass
+				k = found
+				while (parent[k] is not None):
+					k = parent[k]
+					if (self.plotTypes[k] == PlotTypes.PLOT_PEAK):
+						self.plotTypes[k] = PlotTypes.PLOT_LAND
+						self.passSeeds.append([k % self.mapWidth, k / self.mapWidth])
+						opened += 1
+			if (opened == 0):
+				return
+
+	def publish(self):
+		global CORRIDOR_WALK_OF, CORRIDOR_REGION_OF, CORRIDOR_PASSES, CORRIDOR_FLOOR
+		CORRIDOR_FLOOR = self.floor
+		CORRIDOR_PASSES = self.passSeeds
+		CORRIDOR_WALK_OF = []
+		CORRIDOR_REGION_OF = []
+		for i in range(self.mapWidth*self.mapHeight):
+			if (self.walkable(i)):
+				CORRIDOR_WALK_OF.append(1)
+			else:
+				CORRIDOR_WALK_OF.append(0)
+			if (self.plotTypes[i] == PlotTypes.PLOT_OCEAN):
+				CORRIDOR_REGION_OF.append(0)
+			else:
+				CORRIDOR_REGION_OF.append(self.plateMap[i])
+
 class voronoiMediterraneanMap(voronoiMap):
 	def __init__(self,numPlayers):
 		voronoiMap.__init__(self,numPlayers*5/2, numPlayers,150)
@@ -2581,6 +2883,18 @@ def generatePlotTypes():
 					teams.append(team)
 		generator = voronoiIslesMap(len(teams))
 		return generator.generate()
+	elif (userInputLandmass == 9):     #                 "Corridors"
+		# CORRIDORS: Lakes-style land mass, then ridge walls along
+		# continental plate seams with punched passes between regions.
+		teams = []
+		for i in range(gc.getMAX_PLAYERS()):
+			player = gc.getPlayer(i)
+			if (player.isEverAlive() and player.isBarbarian() == False):
+				team = player.getTeam()
+				if (team not in teams):
+					teams.append(team)
+		generator = voronoiCorridorsMap(len(teams))
+		return generator.generate()
 	width = gc.getMap().getGridWidth()
 	generator = voronoiMap(numContinents,numSeaPlates,hotspotsFrequency)
 	return generator.generate()
@@ -2979,6 +3293,86 @@ def islesStartingPlot(playerID):
 	player.setStartingPlot(sPlot,True)
 	return findstart
 
+def corridorsStartingPlot(playerID):
+	gc = CyGlobalContext()
+	map = CyMap()
+	player = gc.getPlayer(playerID)
+	teamID = player.getTeam()
+	dice = gc.getGame().getMapRand()
+
+	# Plan once per generation: teams -> plate regions. Regions are
+	# the continental plates; each qualifying region (walkable tiles
+	# at or above the floor) seats one team, surplus teams take a
+	# second seat on the largest regions, capped at two per region.
+	global CORRIDOR_SEATED
+	if (CORRIDOR_SEATED is None):
+		CORRIDOR_SEATED = {}
+		regionTiles = {}
+		walkOf = CORRIDOR_WALK_OF
+		regionOf = CORRIDOR_REGION_OF
+		for i in range(len(regionOf)):
+			r = regionOf[i]
+			if (r == 0 or walkOf[i] == 0):
+				continue
+			regionTiles[r] = regionTiles.get(r,0) + 1
+		regions = []
+		for r in regionTiles.keys():
+			if (regionTiles[r] >= CORRIDOR_FLOOR):
+				regions.append(r)
+		teams = []
+		for i in range(gc.getMAX_PLAYERS()):
+			other = gc.getPlayer(i)
+			if (other.isEverAlive() and other.isBarbarian() == False):
+				team = other.getTeam()
+				if (team not in teams):
+					teams.append(team)
+		# Largest regions first for the surplus seats.
+		ranked = []
+		for r in regions:
+			ranked.append([0 - regionTiles[r], r])
+		ranked.sort()
+		slots = []
+		for entry in ranked:
+			slots.append(entry[1])
+		for entry in ranked[:len(teams)/2 + 1]:
+			slots.append(entry[1])
+		for i in range(len(slots)):
+			j = dice.get(len(slots),"corridors shuffle slots")
+			slots[i], slots[j] = slots[j], slots[i]
+		for i in range(len(teams)):
+			j = dice.get(len(teams),"corridors shuffle teams")
+			teams[i], teams[j] = teams[j], teams[i]
+		if (len(slots) >= len(teams)):
+			for i in range(len(teams)):
+				CORRIDOR_SEATED[teams[i]] = slots[i]
+		else:
+			NiTextOut("TectonicsPlus: not enough corridor regions, stacking teams")
+			for i in range(len(teams)):
+				CORRIDOR_SEATED[teams[i]] = ranked[i % len(ranked)][1]
+
+	areaID = CORRIDOR_SEATED[teamID]
+
+	def isValid(playerID, x, y):
+		i = x + y*CyMap().getGridWidth()
+		if (CORRIDOR_REGION_OF[i] != areaID or CORRIDOR_WALK_OF[i] == 0):
+			return False
+		if (CyMap().plot(x,y).getLatitude() >= 75):
+			return False
+		return True
+
+	findstart = CvMapGeneratorUtil.findStartingPlot(playerID,isValid)
+	if (findstart == -1):
+		# Cold region with no valid spot: drop the latitude rule.
+		def isValid2(playerID, x, y):
+			i = x + y*CyMap().getGridWidth()
+			return (CORRIDOR_REGION_OF[i] == areaID and CORRIDOR_WALK_OF[i] == 1)
+		findstart = CvMapGeneratorUtil.findStartingPlot(playerID,isValid2)
+	if (findstart == -1):
+		return None
+	sPlot = map.plotByIndex(findstart)
+	player.setStartingPlot(sPlot,True)
+	return findstart
+
 def findStartingPlot(argsList):
 	[playerID] = argsList
 	gc = CyGlobalContext()
@@ -2987,8 +3381,11 @@ def findStartingPlot(argsList):
 	dice = gc.getGame().getMapRand()
 	iPlayers = gc.getGame().countCivPlayersEverAlive()
 
-	if (CyMap().getCustomMapOption(0) == 8):     #                 "Isles"
+	landmass = CyMap().getCustomMapOption(0)
+	if (landmass == 8):                          #                 "Isles"
 		return islesStartingPlot(playerID)
+	if (landmass == 9):                          #             "Corridors"
+		return corridorsStartingPlot(playerID)
 
 	if iPlayers < 2 or iPlayers > 18:
 		bSuccessFlag = False

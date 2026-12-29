@@ -30,7 +30,8 @@ BONUS_IDS = {"BONUS_FISH": 101, "BONUS_CLAM": 102, "BONUS_CRAB": 103,
 	"BONUS_SPICES": 204, "BONUS_WINE": 205, "BONUS_SUGAR": 206,
 	"BONUS_FUR": 207, "BONUS_IVORY": 208, "BONUS_DEER": 209,
 	"BONUS_GOLD": 210, "BONUS_SILVER": 211, "BONUS_GEMS": 212,
-	"BONUS_STONE": 213, "BONUS_MARBLE": 214}
+	"BONUS_STONE": 213, "BONUS_MARBLE": 214,
+	"BONUS_HORSE": 215, "BONUS_IRON": 216}
 FEATURE_IDS = {"FEATURE_FOREST": 301, "FEATURE_JUNGLE": 302}
 TERRAIN_IDS = {"TERRAIN_GRASS": 400, "TERRAIN_PLAINS": 403,
 	"TERRAIN_TUNDRA": 401, "TERRAIN_SNOW": 402, "TERRAIN_DESERT": 404}
@@ -143,6 +144,10 @@ class PlotStub(object):
 			return self.terrain in (403, 404)
 		if btype == 214: # marble: plains, tundra or snow, hill or flat
 			return self.terrain in (403, 401, 402)
+		if btype == 215: # horse: grass, plains or tundra, flat only
+			return self.terrain in (400, 403, 401) and not self.hill
+		if btype == 216: # iron: all terrains, hill or flat
+			return self.terrain in (400, 403, 404, 401, 402)
 		# Anything unmodelled (seafood on land, ...) never passes in
 		# the stub: only the script's own placement paths use these
 		# gates.
@@ -545,10 +550,11 @@ def main():
 		coldNames = {207: "fur (cold)", 209: "deer (cold)"}
 		mineralNames = {210: "gold", 211: "silver", 212: "gems",
 			213: "stone", 214: "marble"}
+		strategicNames = {215: "horse", 216: "iron"}
 		lux = []
 		names = {}
 		for name, btype in BONUS_IDS.items():
-			if 200 <= btype < 300 and btype not in coldNames and btype not in mineralNames:
+			if 200 <= btype < 300 and btype not in coldNames and btype not in mineralNames and btype not in strategicNames:
 				lux.append((btype, name[6:].lower()))
 			if btype >= 200:
 				names[btype] = name[6:].lower()
@@ -797,6 +803,178 @@ def main():
 				spread[0], sum(spread) / len(spread))
 		else:
 			print "spread: n/a (single island)"
+		if fails == 0:
+			print "check: PASS"
+	elif opts.landmass == 9:
+		# Corridors invariants: the walkable graph must have one
+		# component per landmass (no sealed regions), enough seating
+		# capacity in plate regions at or above the floor, every pass
+		# walkable and served (strategic bonus or goody hut), and the
+		# constraint numbers (detour ratio) for tuning.
+		w, h = opts.width, opts.height
+		total = w * h
+		def nbrs8(i):
+			x = i % w
+			y = i // w
+			out = []
+			for dy in (-1, 0, 1):
+				ny = y + dy
+				if ny < 0 or ny >= h:
+					continue
+				for dx in (-1, 0, 1):
+					if dx == 0 and dy == 0:
+						continue
+					out.append((x + dx) % w + ny * w)
+			return out
+		def bfsHops(start):
+			dist = [None] * total
+			dist[start] = 0
+			queue = [start]
+			while queue:
+				nxt = []
+				for i in queue:
+					for k in nbrs8(i):
+						if walk[k] and dist[k] is None:
+							dist[k] = dist[i] + 1
+							nxt.append(k)
+				queue = nxt
+			return dist
+		walk = [0] * total
+		land = [0] * total
+		for i in range(total):
+			pt = plotTypes[i]
+			if pt != 0:
+				land[i] = 1
+			if pt != 0 and pt != 3:
+				walk[i] = 1
+		# Landmasses: components of land ignoring peaks.
+		lm = [0] * total
+		nlm = 0
+		for start in range(total):
+			if lm[start] or land[start] == 0:
+				continue
+			nlm += 1
+			queue = [start]
+			lm[start] = nlm
+			while queue:
+				i = queue.pop()
+				for k in nbrs8(i):
+					if lm[k] or land[k] == 0:
+						continue
+					lm[k] = nlm
+					queue.append(k)
+		# Walkable components.
+		comp = [0] * total
+		nc = 0
+		for start in range(total):
+			if comp[start] or walk[start] == 0:
+				continue
+			nc += 1
+			queue = [start]
+			comp[start] = nc
+			while queue:
+				i = queue.pop()
+				for k in nbrs8(i):
+					if comp[k] or walk[k] == 0:
+						continue
+					comp[k] = nc
+					queue.append(k)
+		# Sealed regions: a landmass holding more than one walkable
+		# component means a walled-off region with no pass.
+		compPerLm = {}
+		for i in range(total):
+			if comp[i] and lm[i]:
+				compPerLm.setdefault(lm[i], set()).add(comp[i])
+		multi = [(m, len(cs)) for m, cs in compPerLm.items() if len(cs) > 1]
+		if multi:
+			print "FAIL: %d landmass(es) with sealed regions %s" % (
+				len(multi), sorted(multi))
+			fails += 1
+		else:
+			print "reachability: every landmass is one walkable component"
+		# Regions and seating capacity from the published region map.
+		regionOf = g.get("CORRIDOR_REGION_OF")
+		floor = g.get("CORRIDOR_FLOOR")
+		if regionOf is None or len(regionOf) != total:
+			print "FAIL: corridor region map missing or wrong size"
+			fails += 1
+		else:
+			regionWalk = {}
+			for i in range(total):
+				r = regionOf[i]
+				if r and walk[i]:
+					regionWalk[r] = regionWalk.get(r, 0) + 1
+			mains = [r for r, t in regionWalk.items() if t >= floor]
+			seats = 0
+			for r in mains:
+				cap = regionWalk[r] / floor
+				if cap > 2:
+					cap = 2
+				seats += cap
+			print "regions: %d at/above floor %d (%d total), seats: %d for %d teams" % (
+				len(mains), floor, len(regionWalk), seats, opts.teams)
+			if seats < opts.teams:
+				print "FAIL: corridor seating %d below team count %d" % (
+					seats, opts.teams)
+				fails += 1
+			# Detour ratio: graph hops vs straight-line distance
+			# between region representatives (largest walkable tile
+			# per region, lowest index for determinism).
+			reps = []
+			seen_r = set()
+			for i in range(total):
+				r = regionOf[i]
+				if r and walk[i] and r not in seen_r:
+					seen_r.add(r)
+					reps.append((r, i))
+			pairs = 0
+			detour = 0.0
+			for a in range(len(reps)):
+				dist = bfsHops(reps[a][1])
+				for b in range(len(reps)):
+					if a == b:
+						continue
+					j = reps[b][1]
+					if dist[j] is None:
+						continue
+					dx = abs((reps[a][1] % w) - (j % w))
+					if dx > w / 2:
+						dx = w - dx
+					dy = abs((reps[a][1] // w) - (j // w))
+					euclid = (dx * dx + dy * dy) ** 0.5
+					if euclid < 1:
+						continue
+					detour += dist[j] / euclid
+					pairs += 1
+			if pairs:
+				print "mean detour (graph hops / straight line): %.2f over %d reachable region pairs" % (
+					detour / pairs, pairs)
+		# Passes: run the script's bonus and goodie hooks over the stub
+		# map first, then require every published pass walkable and
+		# served (strategic bonus or goody hut).
+		for name, btype in sorted(BONUS_IDS.items(), key=lambda kv: kv[1]):
+			g["addBonusType"]([btype])
+		g["addGoodies"]()
+		passes = g.get("CORRIDOR_PASSES") or []
+		bad = 0
+		unserved = []
+		for seed in passes:
+			i = (seed[0] % w) + seed[1] * w
+			if not walk[i]:
+				bad += 1
+				continue
+			p = gc.map.plots.get((seed[0] % w, seed[1]))
+			if p is not None and p.getBonusType(-1) == -1 and p.getImprovementType() == -1:
+				unserved.append(seed)
+		print "passes: %d published, %d unwalkable, %d unserved" % (
+			len(passes), bad, len(unserved))
+		if bad:
+			print "FAIL: %d pass tile(s) not walkable" % bad
+			fails += 1
+		if unserved:
+			print "FAIL: %d pass tile(s) without bonus or hut: %s" % (
+				len(unserved), unserved[:5])
+			fails += 1
 		if fails == 0:
 			print "check: PASS"
 	else:
