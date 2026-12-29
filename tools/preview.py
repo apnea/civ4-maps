@@ -433,6 +433,11 @@ def main():
 		opts.width, opts.height, opts.seed, opts.players, opts.teams)
 
 	fails = 0
+	# This block is long: size/capacity/floor checks first, then the
+	# bonus and goodie phases, then cold-resource, luxury, separation
+	# (minSeparation) and spread (centroidSpread) audits at the very
+	# bottom. Read the whole block before extending it - an audit for
+	# a property may already exist further down.
 	if opts.landmass == 8:
 		island, n = landComponents(plotTypes, opts.width, opts.height)
 		minSize = g.get("ISLES_MIN_SIZE")
@@ -572,10 +577,30 @@ def main():
 				totals[b] = totals.get(b, 0) + 1
 				perArea[(b, a)] = perArea.get((b, a), 0) + 1
 		coldIsles = [a for a, t in coldTiles.items() if t >= 2]
-		# Deer fits beside the fur pair only with enough tundra: fur
-		# prefers snow, so deer needs 2 tundra tiles of its own.
-		deerFits = [a for a in coldIsles
-			if tundraTiles.get(a, 0) + min(coldTiles[a] - tundraTiles.get(a, 0), 2) >= 4]
+		# Deer fits beside the fur pair only with enough FREE tundra:
+		# fur prefers snow, and thin cold bands may be fully occupied
+		# by default-placed bonuses. Probe legality like the passes do
+		# instead of counting raw tiles - capacity models that count
+		# tiles false-FAIL on crowded ground.
+		deerFits = []
+		for a in coldIsles:
+			freeTundra = 0
+			for p in gc.map.plots.values():
+				if p.isWater() or p.getArea() != a:
+					continue
+				if p.terrain != 401 or p.getBonusType(-1) != -1:
+					continue
+				if p.canHaveBonus(209, False):
+					freeTundra += 1
+				else:
+					orig = p.feature
+					p.setFeatureType(301, -1)
+					ok = p.canHaveBonus(209, False)
+					p.setFeatureType(orig, -1)
+					if ok:
+						freeTundra += 1
+			if freeTundra >= 2:
+				deerFits.append(a)
 		terrainCount = {}
 		for p in gc.map.plots.values():
 			if not p.isWater():

@@ -126,7 +126,12 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - Preview stubs the bonus phase: `PlotStub` (water/bonus state, `canHaveBonus` proxy = water only), `getInfoTypeForString` returns stub ids; after generation it invokes `addBonusType` for FISH/CLAM/CRAB and FAILs if any `ISLES_OUTPOST_SEEDS` entry lacks an adjacent bonus within radius 2. Outpost seafood is now locally verified (9/9 standard, 27/27 at 18 civs); which *specific* resource appears in game is still the exe's call (terrain/latitude eligibility beyond the water-only proxy).
 - Stub lesson: `CyPythonMgr().allowDefaultImpl()` is attribute-then-call; the `Dummy` needed `__getattr__` as well as `__call__`.
 
-## 2026-12-29 (late morning) — FracturedIsles
+## 2026-12-29 (late morning) — FracturedIsles (REMOVED)
+
+**Removed same day** (`24703b8`): the approach was proved by local
+trials but the fork (a 3700-line copy of TectonicsIsles) was judged not
+worth maintaining; kept from the session: the deerFits legality-probe
+checker fix and two checklist additions. History below kept as record.
 
 - New script `maps/FracturedIsles.py` (landmass option 9, default): the
   stock plate simulation builds the layout (1 land plate per team,
