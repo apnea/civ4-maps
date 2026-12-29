@@ -40,13 +40,15 @@ Desktop or WSL2, with paths adjusted accordingly.
 
 ## Maps so far
 
-- `TectonicsIsles.py` — a ninth landmass option, **Isles**: a varied
-  archipelago kept apart until Astronomy. Island sizes and shapes
-  roll widely around a fair per-team floor, and islands big enough
-  seat a second team; small one-city outpost islands (guaranteed
-  seafood) sit in between. Every main isle is endowed with forge
-  metals, stone or marble, and tradeable luxury pairs, and cold
-  isles get deer and fur — the stock Islands option stays stock.
+- `TectonicsIsles.py` — forked from the brilliant Tectonics.py by
+  Laurent Di Cesare: a ninth landmass option, **Isles** which is a
+  varied archipelago kept apart until Optics/Astronomy. Island sizes
+  and shapes roll widely around a fair per-team floor, and islands
+  big enough seat a second team; small one-city outpost islands
+  (guaranteed seafood) sit in between. Every main isle is endowed
+  with forge metals, stone or marble, and tradeable luxury pairs,
+  and cold isles get deer and fur — the stock Islands option stays
+  stock.
 - Earlier forks of the stock Tectonics script from before the repo
   existed.
 
