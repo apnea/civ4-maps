@@ -397,6 +397,8 @@ def main():
 	p.add_option("--landmass", type="int", default=8)
 	p.add_option("--aridity", type="int", default=2,
 		help="0 arid, 1 normal, 2 wet, 3 no-ice (script default)")
+	p.add_option("--constraint", type="int", default=1,
+		help="Corridors constraint: 0 low, 1 medium, 2 high")
 	p.add_option("--seed", type="int", default=1)
 	p.add_option("--check", action="store_true", default=False)
 	p.add_option("--quiet", action="store_true", default=False)
@@ -419,7 +421,8 @@ def main():
 
 	gc = GlobalContextStub()
 	gc.game = GameStub(opts.players, opts.teams, opts.seed)
-	gc.map = MapStub(opts.width, opts.height, [opts.landmass, opts.aridity])
+	gc.map = MapStub(opts.width, opts.height,
+		[opts.landmass, opts.aridity, opts.constraint])
 	installStubs(gc)
 
 	path = "maps/%s.py" % opts.script

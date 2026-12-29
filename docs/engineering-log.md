@@ -157,6 +157,13 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
   distance between region reps). Stub `canHaveBonus` models horse/iron
   (ids 215/216; strategic excluded from the luxury set).
 - Tuning knob: passes per seam `wanted = 1 + dice(2)` in `drawWalls`.
+- Constraint dial (map option 2, Corridors only; default Medium):
+  Low = `1 + teams` continents, passCap 3; Medium = `1 + teams*3`,
+  passCap 2; High = `1 + teams*5`, passCap 1. First throw (teams*2 /
+  teams*4) moved mean detour only 1.66→1.89; widened throw gives
+  Low 1.24 (27 passes, 6-9 mains) → Medium 1.78 (82, ~18) → High 2.23
+  (116, ~22) over standard seeds 1-5. Dial is monotonic in detour and
+  pass density. Battery covers Low (seed 2) and High (seed 4).
 - Verified: battery 23/23 (14 Isles + 9 Corridors), extended 21/21
   (standard seeds 6-20, huge 18t/10t, mixed team counts). Detour
   1.16-2.08 across seeds; duel lowest (small map), large 8p highest.

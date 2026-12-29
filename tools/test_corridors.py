@@ -19,7 +19,7 @@ W, H = 20, 20
 
 gc = preview.GlobalContextStub()
 gc.game = preview.GameStub(2, 2, 1)
-gc.map = preview.MapStub(W, H, [9, 2])
+gc.map = preview.MapStub(W, H, [9, 2, 1])
 preview.installStubs(gc)
 
 g = {"__name__": "mapscript",

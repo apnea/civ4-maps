@@ -53,7 +53,10 @@ Desktop or WSL2, with paths adjusted accordingly.
   1-2 punched passes per seam — constrained unit movement, measured
   by the preview checker (reachability, detour ratio). Teams seat
   one per walled region; every pass carries a strategic bonus or a
-  goody hut.
+  goody hut. A **Corridor Constraint** dial (Low/Medium/High, third
+  map option) scales the network: Low = few walls, wide-open terrain
+  (mean detour ~1.2); High = dense wall grid, one gate per seam
+  (~2.2); Medium in between (~1.8).
 - Earlier forks of the stock Tectonics script by Laurent Di Cesare,
   predating the repo. All share his plate-tectonic core; each varies
   one knob:

@@ -37,6 +37,8 @@ CASES = [
 ] + [
 	("TectonicsPlus", 9, "standard", 6, 6, s) for s in range(1, 6)
 ] + [
+	("TectonicsPlus", 9, "standard", 6, 6, s) for s in range(1, 6)
+] + [
 	("TectonicsPlus", 9, "huge", 18, 18, 1),
 	("TectonicsPlus", 9, "duel", 2, 2, 4),
 	("TectonicsPlus", 9, "tiny", 2, 2, 9),
@@ -48,10 +50,16 @@ for script, landmass, size, players, teams, seed in CASES:
 	label = "%s %s seed %d" % (script, size, seed)
 	if teams != players:
 		label = "%s %s %dp/%dt seed %d" % (script, size, players, teams, seed)
+	constraint = 1
+	if script == "TectonicsPlus" and landmass == 9 and seed in (2, 4):
+		# Constraint-dial regression cases: Low and High throw.
+		constraint = 0 if seed == 2 else 2
+		label += " constraint %d" % constraint
 	cmd = ["python", "/tools/preview.py",
 		"--script", script, "--landmass", str(landmass),
 		"--size", size, "--players", str(players),
 		"--teams", str(teams), "--seed", str(seed),
+		"--constraint", str(constraint),
 		"--quiet", "--check"]
 	proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
 		stderr=subprocess.STDOUT)

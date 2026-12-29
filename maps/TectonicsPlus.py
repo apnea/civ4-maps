@@ -217,12 +217,14 @@ def isSeaLevelMap():
 	return 0
 
 def getNumCustomMapOptions():
-	return 2
+	return 3
 
 def getCustomMapOptionName(argsList):
 	index = argsList[0]
 	if (index == 0):
 		translated_text = unicode(CyTranslator().getText("TXT_KEY_MAP_SCRIPT_LANDMASS_TYPE", ()))
+	elif (index == 2):
+		translated_text = "Corridor Constraint"
 	else:
 		translated_text = unicode(CyTranslator().getText("TXT_KEY_MAP_SCRIPT_ARITITY", ()))
 	return translated_text
@@ -231,6 +233,8 @@ def getNumCustomMapOptionValues(argsList):
 	index = argsList[0]
 	if (index == 0):
 		return 10
+	elif (index == 2):
+		return 3
 	else:
 		return 4
 
@@ -277,6 +281,9 @@ def getCustomMapOptionDescAt(argsList):
 		if (iSelection == 9):
 			return "Corridors"
 		return unicode(CyTranslator().getText(selection_names[iSelection], ()))
+	elif (iOption == 2):
+		# Corridor Constraint (Corridors only): Low/Medium/High.
+		return ["Low", "Medium", "High"][iSelection]
 	else:
 		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
 
@@ -284,6 +291,8 @@ def getCustomMapOptionDefault(argsList):
 	iOption = argsList[0]
 	if (iOption == 0):
 		return 8 # Isles: the variant this script exists for
+	elif (iOption == 2):
+		return 1 # Medium constraint
 	else:
 		return 2 # wet
 
@@ -2041,10 +2050,23 @@ class voronoiCorridorsMap(voronoiMap):
 	"whose constraint the preview checker quantifies (regions, passes,"
 	"reachability, detour)."
 	def __init__(self,teams):
-		# Lakes plate counts, scaled to teams: many continental plates
-		# give many natural regions, almost no sea plates keep the map
-		# land-heavy, rare hotspots keep the interior quiet.
-		voronoiMap.__init__(self,1+teams*3,teams-1,1600)
+		# The Constraint dial: Low/Medium/High map option 2. The
+		# continental plate count is the master knob - it scales wall
+		# density, region size and detour together - and the pass cap
+		# tightens the gates on High.
+		self.constraint = CyMap().getCustomMapOption(2)
+		if (self.constraint == 0):
+			continents = 1 + teams
+			self.passCap = 3 # wanted = 1 + dice(3): up to 3 gates per seam
+		elif (self.constraint == 2):
+			continents = 1 + teams*5
+			self.passCap = 1 # exactly one gate per seam
+		else:
+			continents = 1 + teams*3
+			self.passCap = 2 # wanted = 1 + dice(2)
+		# Almost no sea plates keep the map land-heavy, rare hotspots
+		# keep the interior quiet.
+		voronoiMap.__init__(self,continents,teams-1,1600)
 		self.numIslands = teams
 		self.floor = islesMinIslandSize()
 		# Per-seam record, keyed by the sorted plate pair: candidate
@@ -2138,7 +2160,7 @@ class voronoiCorridorsMap(voronoiMap):
 				break
 		for key in self.seams.keys():
 			tiles = self.seams[key]
-			wanted = 1 + self.dice.get(2,"corridor pass count")
+			wanted = 1 + self.dice.get(self.passCap,"corridor pass count")
 			picks = []
 			guard = 0
 			while (len(picks) < wanted and guard < 40):
