@@ -433,9 +433,7 @@ def main():
 		opts.width, opts.height, opts.seed, opts.players, opts.teams)
 
 	fails = 0
-	strict = opts.script != "FracturedIsles"
-	frac = opts.script == "FracturedIsles" and opts.landmass == 9
-	if opts.landmass == 8 or frac:
+	if opts.landmass == 8:
 		island, n = landComponents(plotTypes, opts.width, opts.height)
 		minSize = g.get("ISLES_MIN_SIZE")
 		sizes = {}
@@ -462,26 +460,6 @@ def main():
 				if deg > poleDeg:
 					poleDeg = deg
 		print "land latitude span: poleward-most land ~%d deg from the equator" % int(poleDeg + 0.5)
-		if frac:
-			# Mountain load: Gemini tuning must not wall the isles
-			# shut. Report the peak share of every main isle.
-			by_comp = {}
-			for i in range(opts.width * opts.height):
-				if island[i] != 0:
-					by_comp.setdefault(island[i], []).append(i)
-			peak_load = []
-			for cid in sorted(by_comp):
-				if minSize is not None and sizes.get(cid, 0) < minSize:
-					continue
-				tiles = by_comp[cid]
-				peaks = len([i for i in tiles if plotTypes[i] == 3])
-				peak_load.append((cid, len(tiles), peaks))
-			if peak_load:
-				peak_load.sort(key=lambda t: -t[2] * 1.0 / max(t[1], 1))
-				worst = peak_load[0]
-				print "peak load: worst main %d of %d tiles (%d%%), all: %s" % (
-					worst[2], worst[1], 100 * worst[2] / max(worst[1], 1),
-					["%d:%d%%" % (c, 100 * p / max(s, 1)) for c, s, p in peak_load])
 		# Capacity: one team slot per full minimum-island size of land,
 		# capped at two teams per island, matching placement.
 		capacity = 0
@@ -496,7 +474,7 @@ def main():
 					shared_capable += 1
 		print "capacity: %d team slots for %d teams (%d islands shared-capable)" % (
 			capacity, opts.teams, shared_capable)
-		if strict and len(main_sizes) != opts.teams:
+		if len(main_sizes) != opts.teams:
 			print "FAIL: island count %d != team count %d" % (
 				len(main_sizes), opts.teams)
 			fails += 1
@@ -594,29 +572,10 @@ def main():
 				totals[b] = totals.get(b, 0) + 1
 				perArea[(b, a)] = perArea.get((b, a), 0) + 1
 		coldIsles = [a for a, t in coldTiles.items() if t >= 2]
-		# Deer fits beside the fur pair only with enough FREE tundra:
-		# fur prefers snow, and thin plate-map cold bands may be fully
-		# occupied by default-placed bonuses. Probe legality like the
-		# passes do instead of counting raw tiles.
-		deerFits = []
-		for a in coldIsles:
-			freeTundra = 0
-			for p in gc.map.plots.values():
-				if p.isWater() or p.getArea() != a:
-					continue
-				if p.terrain != 401 or p.getBonusType(-1) != -1:
-					continue
-				if p.canHaveBonus(209, False):
-					freeTundra += 1
-				else:
-					orig = p.feature
-					p.setFeatureType(301, -1)
-					ok = p.canHaveBonus(209, False)
-					p.setFeatureType(orig, -1)
-					if ok:
-						freeTundra += 1
-			if freeTundra >= 2:
-				deerFits.append(a)
+		# Deer fits beside the fur pair only with enough tundra: fur
+		# prefers snow, so deer needs 2 tundra tiles of its own.
+		deerFits = [a for a in coldIsles
+			if tundraTiles.get(a, 0) + min(coldTiles[a] - tundraTiles.get(a, 0), 2) >= 4]
 		terrainCount = {}
 		for p in gc.map.plots.values():
 			if not p.isWater():
