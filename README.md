@@ -62,6 +62,15 @@ Desktop or WSL2, with paths adjusted accordingly.
   - `TectonicsGeminiBonus.py` — Gemini plus an `addBonusType` hook that
     over-densifies resources (roughly one extra per 300 plots). The
     intent is faster games: no growth stalls waiting on a bonus.
+- `FracturedIsles.py` — the plate simulation builds the world (organic
+  silhouettes, Gemini collision mountains) and Isles fairness
+  techniques repair the outcome: separation enforced by trimming and
+  relabelling until every channel is 3+ ocean tiles, floors grown or
+  fresh islands sown until every team has a seat (one or two per
+  island), peaks capped at a quarter of each main, polar ice rows
+  stripped, and the full Isles endowment (seafood outposts, goody
+  huts, luxury/mineral/cold balance). Default landmass option
+  "Fractured Isles"; the Isles and stock options keep their behaviour.
 
 To play, copy any `maps/*.py` into your Beyond the Sword `PublicMaps`
 directory and pick it in the custom game screen. Works under mods

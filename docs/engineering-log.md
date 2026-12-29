@@ -126,6 +126,47 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - Preview stubs the bonus phase: `PlotStub` (water/bonus state, `canHaveBonus` proxy = water only), `getInfoTypeForString` returns stub ids; after generation it invokes `addBonusType` for FISH/CLAM/CRAB and FAILs if any `ISLES_OUTPOST_SEEDS` entry lacks an adjacent bonus within radius 2. Outpost seafood is now locally verified (9/9 standard, 27/27 at 18 civs); which *specific* resource appears in game is still the exe's call (terrain/latitude eligibility beyond the water-only proxy).
 - Stub lesson: `CyPythonMgr().allowDefaultImpl()` is attribute-then-call; the `Dummy` needed `__getattr__` as well as `__call__`.
 
+## 2026-12-29 (late morning) — FracturedIsles
+
+- New script `maps/FracturedIsles.py` (landmass option 9, default): the
+  stock plate simulation builds the layout (1 land plate per team,
+  `numSeaPlates = teams*6-1`, hotspots 300; base class already carries
+  the Gemini terrain tuning), then fairness passes repair the outcome:
+  polar-row strip (`y <= h/16` or `>= h*15/16` → ocean), separation
+  enforcement (sweeps of shore-trim + relabel until clean, cap 6; rounds
+  0-2 connectivity-safe trims, 3+ cut through; stubborn islands deleted
+  by `pruneScenery`), floor repair (grow every below-threshold island to
+  its next `min(2, size/minSize)` slot; else sow a fresh island at the
+  deepest multi-source-BFS water spot; else relax floor 20% steps to 8),
+  outposts, peak cap (demote peaks above `size/4` to hills), 2-hill
+  guarantee. Isles endowment stack (seafood, goodies, luxuries,
+  minerals, cold) reused; gates widened to options 8/9; findStartingPlot
+  routes option 9 to `islesStartingPlot`.
+- Checker (`tools/preview.py`): Isles invariants run for FracturedIsles
+  option 9; island count is informational (capacity is the invariant);
+  new `peak load` metric (worst main peaks/tiles). `deerFits` now probes
+  bonus-free, legal-or-forceable tundra instead of raw tile counts —
+  plate maps have thin 6-tile cold bands that default placements occupy;
+  the raw model false-FAILed seed 19.
+- Battery: `tools/battery.sh` cases now carry script+landmass; 28 cases
+  (14 Isles + 14 Fractured). Extended ad-hoc matrix: 29 more Fractured
+  cases (seeds 10-29, 12-18p huge, 3p/2t duel) — all PASS.
+- Bugs found by trials:
+  - Land raised into the ice-locked polar rows by the sim → stripped.
+  - Seed 1 standard: a 31-tile main was 54% peaks (Gemini createMap
+    rolls) → 25% peak cap pass.
+  - huge 18t seed 3: capacity 17/18 — a 46-tile isle one tile short of
+    a seat; growth starved in the crowded strait; fixed by growing all
+    below-threshold islands per round + systematic (BFS) fresh-island
+    seeding replacing 40 random tries.
+  - huge 12p seed 5: separation breach — an aggressive cut split an
+    island into pieces violating each other; fixed by label→enforce
+    sweeps until `separationClean()` (cap 6) + prune deleting any
+    persisting violator regardless of size.
+  - standard seed 19: cold isle without deer — checker model vs tile
+    competition (see above); checker fixed, script pass was correct.
+- Commit `e851202`; in-game verification still pending.
+
 ## 2026-12-27 (morning) — CLI, option split, shapes, outposts
 
 - CLI: `--width/--height` → `--size duel|tiny|small|standard|large|huge` (BTS grids 56×36 … 128×80); `--teams` now optional, defaults to `--players`.
