@@ -49,8 +49,19 @@ Desktop or WSL2, with paths adjusted accordingly.
   with forge metals, stone or marble, and tradeable luxury pairs,
   and cold isles get deer and fur — the stock Islands option stays
   stock.
-- Earlier forks of the stock Tectonics script from before the repo
-  existed.
+- Earlier forks of the stock Tectonics script by Laurent Di Cesare,
+  predating the repo. All share his plate-tectonic core; each varies
+  one knob:
+
+  - `Tectonics_2.py` — two-line change: triple the continental plates
+    and nearly double the sea plates. Smaller landmasses, more islands.
+  - `TectonicsGemini.py` — terrain tuned for more mountains: subduction
+    fires sooner and uplifts harder, fault lines triple, peaks erode
+    and downgrade less. The intent is delineated regions walled by
+    ranges, forcing unit movement into corridors between them.
+  - `TectonicsGeminiBonus.py` — Gemini plus an `addBonusType` hook that
+    over-densifies resources (roughly one extra per 300 plots). The
+    intent is faster games: no growth stalls waiting on a bonus.
 
 To play, copy any `maps/*.py` into your Beyond the Sword `PublicMaps`
 directory and pick it in the custom game screen. Works under mods

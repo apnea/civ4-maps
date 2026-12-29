@@ -4,6 +4,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
+- 09:46 — **Request:** eliminate the duplicate tectonic script and record the fork intents in README. **Done:** `TectonicsGeminiOriginal.py` removed (md5-identical to `TectonicsGemini.py`) from repo and from PublicMaps (deploy.sh has no `--delete`, so the stale copy would still list in game); README "Maps so far" now records Tectonics_2 / Gemini / GeminiBonus with their one-knob differences and intents (mountain corridors; bonus-density to speed games). (`e873c74`)
+
 - 00:40 — **In-game verification complete:** all session features confirmed in game (dropdown, defaults, endowments, huts, cold resources, tundra rim isles, suture/fault/arc terrain); gamelog clean. Verify queue closed. (`cff1804`)
 - 00:20 — **Retro round 3 follow-through (all four).** Battery single-container: 7.3s → 2.1s (14 cases; spinup was ~0.4s/docker run, ~70% of old runtime). py24lint flags `DEBUG` in maps/*.py; check.sh fails on future-dated LOG.md headers (both guards proven with planted violations — first guard version silently mis-compared due to the `## ` prefix in grep -o output). resource-passes.md step 6: stale candidate lists (wine-over-spices lesson). Battery + gamelog clean (`2da75a0`).
 
