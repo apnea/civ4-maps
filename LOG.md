@@ -4,7 +4,7 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
-- 00:40 — **In-game verification complete:** all session features confirmed in game (dropdown, defaults, endowments, huts, cold resources, tundra rim isles, suture/fault/arc terrain); gamelog clean. Verify queue closed. (`<hash>`)
+- 00:40 — **In-game verification complete:** all session features confirmed in game (dropdown, defaults, endowments, huts, cold resources, tundra rim isles, suture/fault/arc terrain); gamelog clean. Verify queue closed. (`cff1804`)
 - 00:20 — **Retro round 3 follow-through (all four).** Battery single-container: 7.3s → 2.1s (14 cases; spinup was ~0.4s/docker run, ~70% of old runtime). py24lint flags `DEBUG` in maps/*.py; check.sh fails on future-dated LOG.md headers (both guards proven with planted violations — first guard version silently mis-compared due to the `## ` prefix in grep -o output). resource-passes.md step 6: stale candidate lists (wine-over-spices lesson). Battery + gamelog clean (`2da75a0`).
 
 ## 2026-12-28 (late)
