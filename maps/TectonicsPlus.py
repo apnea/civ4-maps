@@ -217,7 +217,13 @@ def isSeaLevelMap():
 	return 0
 
 def getNumCustomMapOptions():
-	return 3
+	# The Constraint dial exists for Corridors only: the dialogue gets
+	# two options unless Corridors is the selected landmass. If the exe
+	# does not re-query this on selection change, the stale third row
+	# lingers - harmless, since only the Corridors generator reads it.
+	if (CyMap().getCustomMapOption(0) == 9):
+		return 3
+	return 2
 
 def getCustomMapOptionName(argsList):
 	index = argsList[0]
@@ -290,7 +296,7 @@ def getCustomMapOptionDescAt(argsList):
 def getCustomMapOptionDefault(argsList):
 	iOption = argsList[0]
 	if (iOption == 0):
-		return 8 # Isles: the variant this script exists for
+		return 9 # Corridors: the variant this script exists for
 	elif (iOption == 2):
 		return 1 # Medium constraint
 	else:
