@@ -1,6 +1,6 @@
 # Adding a resource or placement pass
 
-Checklist for a new pass in `maps/TectonicsIsles.py` (luxury balance, cold resources, minerals, goody huts followed this order). Work top to bottom; each step has caught a real bug at least once.
+Checklist for a new pass in `maps/TectonicsPlus.py` (luxury balance, cold resources, minerals, goody huts followed this order). Work top to bottom; each step has caught a real bug at least once.
 
 1. **Hook and gate.** Use the stock hook the exe calls (`addBonusType` per type, `addGoodies` after bonuses) and gate on `getCustomMapOption(0) == 8`. Decide whether the type skips the random extras pass (balanced types do).
 2. **XML ground truth.** Read the type's block in the base install's `Assets/XML/Terrain/CIV4BonusInfos.xml` / `CIV4ImprovementInfos.xml` / `CIV4FeatureInfos.xml`: terrain, feature, hills/flat, `iMinLatitude`/`iMaxLatitude`. The exe's `canHaveBonus`/`canPlaceGoodyAt` enforce these, so the pass can rely on them and must not fight them (it cannot plant a missing terrain, only features).

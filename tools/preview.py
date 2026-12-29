@@ -7,7 +7,7 @@ landmass) checks the capacity, size and separation invariants on the
 OUTPUT map.
 
 Usage, normally via preview.sh from the repo root:
-  python tools/preview.py --script TectonicsIsles --landmass 4 \
+  python tools/preview.py --script TectonicsPlus --landmass 4 \
       --width 84 --height 52 --teams 6 --seed 7 --check
 """
 
@@ -381,7 +381,7 @@ def centroidSpread(island, nIslands, w, h):
 
 def main():
 	p = optparse.OptionParser()
-	p.add_option("--script", default="TectonicsIsles")
+	p.add_option("--script", default="TectonicsPlus")
 	p.add_option("--size", default="standard",
 		help="duel|tiny|small|standard|large|huge (or --width/--height)")
 	p.add_option("--width", type="int", default=None)

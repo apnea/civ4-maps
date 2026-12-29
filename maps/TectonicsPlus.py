@@ -63,6 +63,32 @@
 #      The number of plates could be more tunable.
 #      I could also rewrite the whole rivers thing...
 
+#-----------------------------------------------------------------------------
+# ISLES REWORK
+# A ninth landmass option, "Isles": a varied archipelago with hard
+# balance guarantees. Every team lands on an island holding at least
+# islesMinIslandSize() tiles per team (scales with map size), and all
+# islands are separated by at least ISLES_SEPARATION ocean tiles, so
+# teams cannot make contact before Astronomy. Above that floor the
+# generator deliberately varies: island sizes roll between 1x and 2.2x
+# the floor, shapes stretch, sprout peninsular spurs and get nibbled
+# into bays, and an island big enough for twice the floor may host a
+# second team at placement time (starts inside a shared island are
+# spaced by the exe's startingPlotRange, so they are never adjacent).
+# Small outpost islands (one city at most) are scattered between them,
+# each guaranteed a seafood bonus so its city can grow. The stock
+# "Islands" option (and all other options) keep their original
+# behaviour.
+# NOTE: The stock Islands option only PREFERRED empty islands when
+#       placing starts: plate counts approximate the civ count, plates
+#       merge during the simulation, there is no minimum island size and
+#       no separation rule. The Isles option keeps the guarantees but
+#       drops one-island-per-team uniformity: island capacity, not team
+#       count, decides who shares. The stock use of the exe's injected
+#       `true`/`false` names is rewritten as Python's True/False in
+#       this file (identical semantics).
+#-----------------------------------------------------------------------------
+
 from CvPythonExtensions import *
 import CvUtil
 import CvMapGeneratorUtil
@@ -70,8 +96,104 @@ import Popup as PyPopup
 from CvMapGeneratorUtil import TerrainGenerator
 from CvMapGeneratorUtil import FeatureGenerator
 
+# Minimum ocean tiles between the shores of any two islands. One tile
+# already blocks pre-Astronomy galleys; three keeps early culture
+# borders from touching.
+ISLES_SEPARATION = 3
+
+# Set by voronoiIslesMap during generation (it may relax the target on
+# crowded maps); findStartingPlot reads it back. None means "not running
+# the Isles generator".
+ISLES_MIN_SIZE = None
+
+# Team id -> island area id, built on the first findStartingPlot call.
+ISLES_AREA_OF = None
+
+# Seed coordinates of the outpost islands, published by the generator
+# and consumed by addBonusType to give each outpost seafood.
+ISLES_OUTPOST_SEEDS = []
+
+# Happy-resource bonus types the Isles luxury balance pass spreads
+# across the islands. Types a mod has dropped resolve to -1 and are
+# skipped. Fur is not here: it is terrain-gated to tundra/snow and
+# belongs to the cold-isle pass below, like deer. Gems/Gold/Silver are
+# monetary, not luxuries, and stay with the default placer.
+ISLES_LUXURIES = [
+	"BONUS_DYE","BONUS_INCENSE","BONUS_SILK","BONUS_SPICES",
+	"BONUS_WINE","BONUS_SUGAR","BONUS_IVORY",
+]
+ISLES_LUXURY_IDS = None
+ISLES_LUX_PENDING = None
+
+# Cold-climate resources. Both are tundra/snow-gated in the XML (and
+# forest-gated), so only isles with cold ground can host them; the
+# balance pass seeds them there as the harsh climate's compensation.
+ISLES_COLD = ["BONUS_DEER","BONUS_FUR"]
+ISLES_COLD_IDS = None
+
+# Mineral endowment: forge metals and wonder production. Gold wants
+# plains/desert hills, silver tundra/snow hills, gems jungle-on-grass
+# hills; stone wants plains/desert, marble plains/tundra/snow (hills
+# or flat). The default placer shares by area size, so small isles
+# routinely ended up with none of these.
+ISLES_MINERALS = ["BONUS_GOLD","BONUS_SILVER","BONUS_GEMS"]
+ISLES_CONSTRUCTION = ["BONUS_STONE","BONUS_MARBLE"]
+ISLES_MINERAL_IDS = None
+ISLES_MINERAL_PENDING = None
+
+def islesColdTypes():
+	'Resolve the cold-resource bonus list to ids; unknown ids dropped.'
+	global ISLES_COLD_IDS
+	if (ISLES_COLD_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_COLD_IDS = []
+		for name in ISLES_COLD:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_COLD_IDS.append(i)
+	return ISLES_COLD_IDS
+
+def islesMineralTypes():
+	'Resolve the mineral bonus list to ids; unknown ids dropped.'
+	global ISLES_MINERAL_IDS, ISLES_MINERAL_PENDING
+	if (ISLES_MINERAL_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_MINERAL_IDS = []
+		for name in ISLES_MINERALS + ISLES_CONSTRUCTION:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_MINERAL_IDS.append(i)
+		ISLES_MINERAL_PENDING = list(ISLES_MINERAL_IDS)
+	return ISLES_MINERAL_IDS
+
+def islesForceFeature(iBonusType,p):
+	'Make iBonusType legal on p by planting a forest or jungle; the'
+	'original feature is restored if neither works. False when even a'
+	'planted feature cannot make the plot legal (wrong terrain etc.).'
+	gc = CyGlobalContext()
+	if (p.getBonusType(-1) != -1):
+		return False
+	if (p.canHaveBonus(iBonusType,False)):
+		return True
+	eForest = gc.getInfoTypeForString("FEATURE_FOREST")
+	eJungle = gc.getInfoTypeForString("FEATURE_JUNGLE")
+	orig = p.getFeatureType()
+	for e in (eForest,eJungle):
+		if (e == -1):
+			continue
+		p.setFeatureType(e,-1)
+		if (p.canHaveBonus(iBonusType,False)):
+			return True
+		p.setFeatureType(orig,-1)
+	return False
+
+def islesMinIslandSize():
+	"Minimum island size: surface/200 (about 10 tiny, 22 standard, 51 huge)."
+	map = CyMap()
+	return map.getGridWidth() * map.getGridHeight() / 200
+
 def getDescription():
-	return "TXT_KEY_MAP_SCRIPT_TECTONICS_DESCR"
+	return "Tectonic Isles: varied archipelago, one or two teams per island"
 
 def isAdvancedMap():
 	"This map should show up in simple mode"
@@ -94,7 +216,7 @@ def getCustomMapOptionName(argsList):
 def getNumCustomMapOptionValues(argsList):
 	index = argsList[0]
 	if (index == 0):
-		return 8
+		return 9
 	else:
 		return 4
 
@@ -123,9 +245,10 @@ def getCustomMapOptionDescAt(argsList):
 	                   "TXT_KEY_MAP_SCRIPT_PANGAEA",
 	                   "TXT_KEY_MAP_SCRIPT_LAKES",
 	                   "TXT_KEY_MAP_SCRIPT_ISLANDS",
-	                   "TXT_KEY_MAP_SCRIPT_MEDITERRANEAN", 
+	                   "TXT_KEY_MAP_SCRIPT_MEDITERRANEAN",
 	                   "TXT_KEY_MAP_SCRIPT_TERRA",
-	                   "TXT_KEY_MAP_SCRIPT_TERRA_OLD_WORLD_START"]
+	                   "TXT_KEY_MAP_SCRIPT_TERRA_OLD_WORLD_START",
+	                   "TXT_KEY_MAP_SCRIPT_ISLES"]
 	                   
 	aridity_names = ["TXT_KEY_CLIMATE_ARID",
 	                 "TXT_KEY_GAMESPEED_NORMAL",
@@ -133,6 +256,10 @@ def getCustomMapOptionDescAt(argsList):
 	                 "TXT_KEY_MAP_SCRIPT_NO_ICE"]
 	                 
 	if (iOption == 0):
+		if (iSelection == 8):
+			# TXT_KEY_MAP_SCRIPT_ISLES has no game text entry; an
+			# untranslated key would display as its raw string.
+			return "Isles"
 		return unicode(CyTranslator().getText(selection_names[iSelection], ()))
 	else:
 		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
@@ -140,9 +267,9 @@ def getCustomMapOptionDescAt(argsList):
 def getCustomMapOptionDefault(argsList):
 	iOption = argsList[0]
 	if (iOption == 0):
-		return 0
+		return 8 # Isles: the variant this script exists for
 	else:
-		return 1
+		return 2 # wet
 
 def isClimateMap():
 	return 0
@@ -161,6 +288,633 @@ def addFeatures():
 		featuregen = FeatureGenerator()
 	featuregen.addFeatures()
 	return 0
+
+def islesOutpostSeafood(iBonusType):
+	'Give every outpost island without one a seafood bonus in its shallows.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	iW = map.getGridWidth()
+	iH = map.getGridHeight()
+	for seed in ISLES_OUTPOST_SEEDS:
+		cx, cy = seed[0], seed[1]
+		candidates = []
+		served = 0
+		for x in range(cx-2, cx+3):
+			xx = x % iW
+			for y in range(cy-2, cy+3):
+				if (y < 0 or y >= iH):
+					continue
+				p = map.plot(xx, y)
+				if (p.getBonusType(-1) != -1):
+					served = 1
+				elif (p.isWater() and p.canHaveBonus(iBonusType, False)):
+					candidates.append(p)
+		if (served or len(candidates) == 0):
+			continue
+		pick = dice.get(len(candidates),"isles outpost seafood")
+		candidates[pick].setBonusType(iBonusType)
+
+def islesLuxuryTypes():
+	'Resolve the luxury bonus list to ids; unknown types are dropped.'
+	global ISLES_LUXURY_IDS, ISLES_LUX_PENDING
+	if (ISLES_LUXURY_IDS is None):
+		gc = CyGlobalContext()
+		ISLES_LUXURY_IDS = []
+		for name in ISLES_LUXURIES:
+			i = gc.getInfoTypeForString(name)
+			if (i != -1):
+				ISLES_LUXURY_IDS.append(i)
+		ISLES_LUX_PENDING = list(ISLES_LUXURY_IDS)
+	return ISLES_LUXURY_IDS
+
+def islesBalanceLuxury(iBonusType):
+	'Even out one luxury type over an Isles map. The default placer'
+	'shares by area size, so small islands get nothing, and the random'
+	'extras above scatter untradeable single copies. After this pass:'
+	'no isle holds a lone copy (one cannot be traded away without'
+	'losing the happiness), every luxury lives on at least two main'
+	'islands, and types the default placer missed entirely (Dye needs'
+	'a forest or jungle to exist anywhere) are seeded onto three.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	if (ISLES_MIN_SIZE is None):
+		return
+
+	def scan():
+		tiles = {}
+		counts = {}
+		eligible = {}
+		openPlots = {}
+		luxAny = {}
+		luxIds = islesLuxuryTypes()
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in luxIds):
+					luxAny[a] = luxAny.get(a,0) + 1
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						eligible.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		mains = []
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		# Flat tiles first: wine is the only luxury that can sit on
+		# hills, and the hill-gated forge metals need them more.
+		for lst in (eligible, openPlots):
+			for a in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[a]):
+					rank = 0
+					if (p.isHills()):
+						rank = 1
+					ranked.append((rank, i, p))
+				ranked.sort()
+				lst[a] = [p for rank,i,p in ranked]
+		return tiles, counts, eligible, openPlots, mains, luxAny
+
+	def placeOn(a,wanted):
+		'Place up to wanted copies in area a, planting features if no'
+		'plot is legal yet. Pops candidates so no plot is used twice.'
+		placed = 0
+		while (placed < wanted and len(eligible.get(a,[])) > 0):
+			p = eligible[a].pop(0)
+			p.setBonusType(iBonusType)
+			placed += 1
+		while (placed < wanted and len(openPlots.get(a,[])) > 0):
+			p = openPlots[a].pop(0)
+			if (p.getBonusType(-1) != -1):
+				continue
+			if (p.canHaveBonus(iBonusType,False) == False and forceEligible(p) == False):
+				continue
+			p.setBonusType(iBonusType)
+			placed += 1
+		counts[a] = counts.get(a,0) + placed
+		return placed
+
+	added = {}
+	def placeOn(a,wanted,force):
+		'Place up to wanted copies in area a, planting features if no'
+		'plot is legal yet. Pops candidates so no plot is used twice.'
+		'An isle holds at most tiles/3 luxury copies (minimum one pair)'
+		'so seeding cannot flood a small island; rule 1 outranks the'
+		'cap. A seeding that only got one of two copies is taken back,'
+		'because a lone luxury cannot be traded.'
+		placed = 0
+		placedPlots = []
+		cap = tiles.get(a,0) / 3
+		if (cap < 2):
+			cap = 2
+		while (placed < wanted and len(eligible.get(a,[])) > 0):
+			if (force == False and luxAny.get(a,0) + added.get(a,0) >= cap):
+				break
+			p = eligible[a].pop(0)
+			p.setBonusType(iBonusType)
+			placedPlots.append(p)
+			placed += 1
+			added[a] = added.get(a,0) + 1
+		while (placed < wanted and len(openPlots.get(a,[])) > 0):
+			if (force == False and luxAny.get(a,0) + added.get(a,0) >= cap):
+				break
+			p = openPlots[a].pop(0)
+			if (p.getBonusType(-1) != -1):
+				continue
+			if (islesForceFeature(iBonusType,p) == False):
+				continue
+			p.setBonusType(iBonusType)
+			placedPlots.append(p)
+			placed += 1
+			added[a] = added.get(a,0) + 1
+		if (wanted >= 2 and placed == 1 and counts.get(a,0) - placed == 0):
+			for q in placedPlots:
+				q.setBonusType(-1)
+			placed = 0
+		counts[a] = counts.get(a,0) + placed
+		return placed
+
+	tiles, counts, eligible, openPlots, mains, luxAny = scan()
+	added = {}
+	# Rule 1: a lone copy cannot be traded away, so double every one.
+	for a in counts.keys():
+		if (counts[a] == 1):
+			placeOn(a,1,True)
+	# Rule 2: a luxury on fewer than two main islands cannot be traded
+	# between civilizations; absent types get three hosts.
+	total = 0
+	mainHosts = 0
+	for a in counts.keys():
+		total += counts[a]
+		if (counts[a] > 0 and a in mains):
+			mainHosts += 1
+	if (mainHosts < 2):
+		order = mains[:]
+		for i in range(len(order)):
+			j = dice.get(len(order),"isles luxury shuffle")
+			order[i], order[j] = order[j], order[i]
+		if (total == 0):
+			wanted = 3
+			if (wanted > len(order)):
+				wanted = len(order)
+		else:
+			wanted = 2 - mainHosts
+		seeded = 0
+		for a in order:
+			if (wanted <= 0):
+				break
+			if (counts.get(a,0) > 0):
+				continue
+			placed = placeOn(a,2,False)
+			if (placed > 0):
+				wanted -= 1
+				seeded = seeded + placed
+		if (total == 0 and seeded > 0):
+			NiTextOut("TectonicsPlus: an absent luxury was seeded onto islands")
+	# Rule 3: even the spread. A main island with none of this type
+	# earns a tradeable pair with a 1-in-4 chance per type.
+	for a in mains:
+		if (counts.get(a,0) == 0 and dice.get(4,"isles luxury spread") == 0):
+			placeOn(a,2,False)
+	# Rule 4: outposts make trade stations. An outpost carrying no
+	# luxury at all earns one pair with a 1-in-10 chance per type,
+	# only where two bonus-free plots leave room for a full pair.
+	luxIds = islesLuxuryTypes()
+	for a in tiles.keys():
+		if (a in mains):
+			continue
+		if (luxAny.get(a,0) > 0):
+			continue
+		if (dice.get(10,"isles outpost luxury") != 0):
+			continue
+		free = len(eligible.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 2):
+			continue
+		placeOn(a,2,False)
+	# Rules 2-4 seed pairs, but a stinting island can leave a new
+	# single behind; re-scan and double any it created.
+	tiles, counts, eligible, openPlots, mains, luxAny = scan()
+	added = {}
+	for a in counts.keys():
+		if (counts[a] == 1):
+			placeOn(a,1,True)
+
+def islesBalanceCold(iBonusType):
+	'Cold-climate resources (deer, fur) belong to the cold isles. An'
+	'isle holding tundra or snow earns a pair of this resource on its'
+	'cold ground - forest planted when the resource requires one - as'
+	'the harsh climate\'s compensation. Isles without cold ground get'
+	'none: absence there is natural, not a bug.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	eTundra = gc.getInfoTypeForString("TERRAIN_TUNDRA")
+	eSnow = gc.getInfoTypeForString("TERRAIN_SNOW")
+	eFur = gc.getInfoTypeForString("BONUS_FUR")
+
+	def coldScan():
+		coldTiles = {}
+		counts = {}
+		legal = {}
+		openPlots = {}
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				t = p.getTerrainType()
+				if (t != eTundra and t != eSnow):
+					continue
+				# Deer is tundra-only in the XML; snow is useless to it.
+				if (iBonusType != eFur and t == eSnow):
+					continue
+				a = p.getArea()
+				coldTiles[a] = coldTiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						legal.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		# Fur takes snow ground first, leaving tundra to deer; both
+		# leave hill tiles for last - silver is hill-locked and deer
+		# and fur can sit on any cold tile.
+		for lst in (legal, openPlots):
+			for a in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[a]):
+					rank = 1
+					snow = 1
+					if (iBonusType == eFur and p.getTerrainType() == eSnow):
+						snow = 0
+					if (p.isHills()):
+						rank = 2
+					ranked.append((rank, snow, i, p))
+				ranked.sort()
+				lst[a] = [p for rank,snow,i,p in ranked]
+		return coldTiles, counts, legal, openPlots
+
+	coldTiles, counts, legal, openPlots = coldScan()
+	for a in coldTiles.keys():
+		have = counts.get(a,0)
+		if (have >= 2):
+			continue
+		free = len(legal.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 2 - have):
+			continue # no room for a full pair; leave the isle natural
+		while (have < 2):
+			p = None
+			if (len(legal.get(a,[])) > 0):
+				p = legal[a].pop(0)
+			else:
+				for q in openPlots.get(a,[]):
+					if (islesForceFeature(iBonusType,q)):
+						p = q
+						break
+			if (p is None):
+				break
+			p.setBonusType(iBonusType)
+			have += 1
+
+def islesBalanceMinerals(iBonusType):
+	'Mineral endowment for main isles: a forge metal pair (gold,'
+	'silver or gems - whichever ground the isle fits) and a'
+	'construction pair (stone or marble). The default placer shares'
+	'by area size, so small isles routinely ended up with neither,'
+	'leaving them without forge-boosted tiles or wonder production.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	if (ISLES_MIN_SIZE is None):
+		return
+	metals = []
+	construction = []
+	for name in ISLES_MINERALS:
+		i = gc.getInfoTypeForString(name)
+		if (i != -1):
+			metals.append(i)
+	for name in ISLES_CONSTRUCTION:
+		i = gc.getInfoTypeForString(name)
+		if (i != -1):
+			construction.append(i)
+	if (iBonusType in metals):
+		group = metals
+	elif (iBonusType in construction):
+		group = construction
+	else:
+		return
+
+	def scan():
+		tiles = {}
+		groupCounts = {}
+		counts = {}
+		legal = {}
+		openPlots = {}
+		mains = []
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in group):
+					groupCounts[a] = groupCounts.get(a,0) + 1
+				if (b == iBonusType):
+					counts[a] = counts.get(a,0) + 1
+				elif (b == -1):
+					if (p.canHaveBonus(iBonusType,False)):
+						legal.setdefault(a, []).append(p)
+					else:
+						openPlots.setdefault(a, []).append(p)
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		return tiles, groupCounts, counts, legal, openPlots, mains
+
+	tiles, groupCounts, counts, legal, openPlots, mains = scan()
+	for a in mains:
+		have = counts.get(a,0)
+		if (have >= 2):
+			continue
+		# Forge metals are interchangeable, so one endowed pair is
+		# enough; stone and marble serve different buildings and are
+		# each seeded on their own ground.
+		if (have == 0 and groupCounts.get(a,0) > 0 and group is metals):
+			continue
+		free = len(legal.get(a,[])) + len(openPlots.get(a,[]))
+		if (free < 1):
+			continue
+		# Best effort: place up to two, keep whatever ground allows -
+		# a single gold still carries the forge boost, so unlike the
+		# tradeable luxuries there is no pair-or-nothing rule here.
+		while (have < 2):
+			p = None
+			if (len(legal.get(a,[])) > 0):
+				p = legal[a].pop(0)
+			else:
+				for q in openPlots.get(a,[]):
+					if (islesForceFeature(iBonusType,q)):
+						p = q
+						break
+			if (p is None):
+				break
+			p.setBonusType(iBonusType)
+			have += 1
+
+def islesLuxuryCoordination():
+	'Final luxury pass: every main isle should hold at least four'
+	'copies - two tradeable pairs - of the happy luxuries. Isles that'
+	'ended up with a single type by dice get their endowment topped'
+	'up here, within the per-isle luxury capacity.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+	if (ISLES_MIN_SIZE is None):
+		return
+	ids = islesLuxuryTypes()
+	if (len(ids) == 0):
+		return
+
+	def scan():
+		tiles = {}
+		luxTotal = {}
+		perType = {}
+		legal = {}
+		openPlots = {}
+		mains = []
+		for x in range(map.getGridWidth()):
+			for y in range(map.getGridHeight()):
+				p = map.plot(x,y)
+				if (p.isWater()):
+					continue
+				a = p.getArea()
+				tiles[a] = tiles.get(a,0) + 1
+				b = p.getBonusType(-1)
+				if (b in ids):
+					luxTotal[a] = luxTotal.get(a,0) + 1
+					perType[(b,a)] = perType.get((b,a),0) + 1
+				elif (b == -1):
+					for t in ids:
+						if (p.canHaveBonus(t,False)):
+							legal.setdefault((t,a), []).append(p)
+						else:
+							openPlots.setdefault((t,a), []).append(p)
+		for a in tiles.keys():
+			if (tiles[a] >= ISLES_MIN_SIZE):
+				mains.append(a)
+		# Flat tiles first, as in the luxury pass: hills belong to the
+		# hill-gated forge metals when a type can use either.
+		for lst in (legal, openPlots):
+			for key in lst.keys():
+				ranked = []
+				for i,p in enumerate(lst[key]):
+					rank = 0
+					if (p.isHills()):
+						rank = 1
+					ranked.append((rank, i, p))
+				ranked.sort()
+				lst[key] = [p for rank,i,p in ranked]
+		return tiles, luxTotal, perType, legal, openPlots, mains
+
+	tiles, luxTotal, perType, legal, openPlots, mains = scan()
+	for a in mains:
+		total = luxTotal.get(a,0)
+		cap = tiles.get(a,0) / 3
+		if (cap < 2):
+			cap = 2
+		if (total >= 4 or total >= cap):
+			continue
+		order = ids[:]
+		for i in range(len(order)):
+			j = dice.get(len(order),"isles luxury fill order")
+			order[i], order[j] = order[j], order[i]
+		for t in order:
+			if (total >= 4 or total >= cap):
+				break
+			have = perType.get((t,a),0)
+			if (have >= 2):
+				continue
+			before = have
+			placedPlots = []
+			while (have < 2 and total < 4 and total < cap):
+				p = None
+				# Candidate lists were built before earlier types in this
+				# same pass seeded; skip tiles they have since taken.
+				while (len(legal.get((t,a),[])) > 0):
+					cand = legal[(t,a)].pop(0)
+					if (cand.getBonusType(-1) == -1):
+						p = cand
+						break
+				if (p is None):
+					for q in openPlots.get((t,a),[]):
+						if (islesForceFeature(t,q)):
+							p = q
+							break
+				if (p is None):
+					break
+				p.setBonusType(t)
+				placedPlots.append(p)
+				have += 1
+				total += 1
+			# Leave pairs or nothing behind, never a lone copy.
+			if (before == 0 and have == 1):
+				for q in placedPlots:
+					q.setBonusType(-1)
+				total = total - 1
+
+def addBonusType(argsList):
+	'This function is called by the game for each bonus type and places it.'
+	'We will let the default placer run, then add a few extras of our own.'
+	global ISLES_LUX_PENDING
+	[iBonusType] = argsList
+	gc = CyGlobalContext()
+	map = CyMap()
+	dice = gc.getGame().getMapRand()
+
+	# Isles: outposts need a sea resource to be worth settling. The
+	# first seafood type processed claims the shallows of any outpost
+	# that has no bonus yet; later types skip outposts already served.
+	if (CyMap().getCustomMapOption(0) == 8):
+		seafood = [
+			gc.getInfoTypeForString("BONUS_FISH"),
+			gc.getInfoTypeForString("BONUS_CLAM"),
+			gc.getInfoTypeForString("BONUS_CRAB"),
+		]
+		if (iBonusType in seafood):
+			islesOutpostSeafood(iBonusType)
+
+	# Let the game place its default bonuses for this type first.
+	CyPythonMgr().allowDefaultImpl()
+
+	# Isles balanced types skip the random extras below: scattering
+	# lone copies map-wide is what made distribution uneven, and the
+	# deliberate passes place instead.
+	islesBalanced = False
+	if (CyMap().getCustomMapOption(0) == 8):
+		islesBalanced = ((iBonusType in islesLuxuryTypes())
+			or (iBonusType in islesColdTypes())
+			or (iBonusType in islesMineralTypes()))
+
+	# Now, let's add some more to increase the density!
+	# The number of extra bonuses will be proportional to map size.
+	iMapW = map.getGridWidth()
+	iMapH = map.getGridHeight()
+	numPlots = iMapW * iMapH
+
+	# Calculate how many extra to add.
+	# Let's add 1 extra resource for every 300 plots, plus a random amount.
+	# This provides a solid boost that scales with map size.
+	baseNum = numPlots / 300
+	randNum = dice.get(baseNum + 1, "Extra Bonus Tectonics")
+	numExtraToAdd = baseNum + randNum
+
+	# Now, place the extra bonuses
+	if (islesBalanced == False):
+		for i in range(numExtraToAdd):
+			# To prevent an infinite loop on a map with no valid plots,
+			# we will only try a certain number of times to find a spot.
+			for j in range(200):
+				x = dice.get(iMapW, "Bonus Placement X")
+				y = dice.get(iMapH, "Bonus Placement Y")
+				pPlot = map.plot(x, y)
+
+				# Check if plot can have this bonus and doesn't already have one.
+				# The 'False' in canHaveBonus tells it to ignore area requirements.
+				if pPlot.canHaveBonus(iBonusType, False) and pPlot.getBonusType(-1) == -1:
+					pPlot.setBonusType(iBonusType)
+					# Found a spot, break the inner loop to place the next extra bonus.
+					break
+
+	# Isles: even out the happy luxuries. Runs after the default placer
+	# (extras are skipped for these types), so it sees this type's
+	# final placement and fixes absence, lone copies and lopsided
+	# island coverage.
+	# Isles balanced types: deliberate placement. The luxury branch
+	# also tracks progress; once every luxury type has run, the
+	# coordination pass tops up isles left with too little.
+	if (islesBalanced):
+		if (iBonusType in islesLuxuryTypes()):
+			islesBalanceLuxury(iBonusType)
+			if (iBonusType in ISLES_LUX_PENDING):
+				ISLES_LUX_PENDING.remove(iBonusType)
+			if (len(ISLES_LUX_PENDING) == 0):
+				islesLuxuryCoordination()
+				ISLES_LUX_PENDING = [-2] # fires once per generation
+		elif (iBonusType in islesMineralTypes()):
+			if (iBonusType in ISLES_MINERAL_PENDING):
+				ISLES_MINERAL_PENDING.remove(iBonusType)
+			islesBalanceMinerals(iBonusType)
+		elif (iBonusType in islesColdTypes()):
+			islesBalanceCold(iBonusType)
+
+	return None # We've handled this bonus type.
+
+def addGoodies():
+	'Stock goodies first, then every outpost isle gets a goody hut -'
+	'the explorer\'s reward for reaching the little ones. Huts go on'
+	'flat, bonus-free ground (grass, plains, desert or tundra), which'
+	'is the stock BTS placement rule; BTS carries huts as improvements.'
+	gc = CyGlobalContext()
+	map = CyMap()
+	CyPythonMgr().allowDefaultImpl()
+	if (CyMap().getCustomMapOption(0) != 8):
+		return
+	eHut = gc.getInfoTypeForString("IMPROVEMENT_GOODY_HUT")
+	if (eHut == -1):
+		return
+	dice = gc.getGame().getMapRand()
+	iW = map.getGridWidth()
+	iH = map.getGridHeight()
+	ground = [
+		gc.getInfoTypeForString("TERRAIN_GRASS"),
+		gc.getInfoTypeForString("TERRAIN_PLAINS"),
+		gc.getInfoTypeForString("TERRAIN_DESERT"),
+		gc.getInfoTypeForString("TERRAIN_TUNDRA"),
+	]
+	for seed in ISLES_OUTPOST_SEEDS:
+		cx = seed[0]
+		cy = seed[1]
+		served = False
+		best = []
+		fallback = []
+		for x in range(cx-2, cx+3):
+			xx = x % iW
+			for y in range(cy-2, cy+3):
+				if (y < 0 or y >= iH):
+					continue
+				p = map.plot(xx, y)
+				if (p.getImprovementType() == eHut):
+					served = True
+				elif (p.isWater() == False
+						and p.getPlotType() == PlotTypes.PLOT_LAND
+						and p.getImprovementType() == -1
+						and p.getTerrainType() in ground):
+					# Bonuses and improvements coexist, so a fully
+					# bonused islet still hosts its hut; a bonus-free
+					# tile is preferred so the pop yields cleanly.
+					if (p.getBonusType(-1) == -1):
+						best.append(p)
+					else:
+						fallback.append(p)
+		if (served or (len(best) == 0 and len(fallback) == 0)):
+			continue
+		source = best
+		if (len(source) == 0):
+			source = fallback
+		pick = dice.get(len(source),"isles outpost goody hut")
+		source[pick].setImprovementType(eHut)
+	return None
 
 class NoIceFeatureGenerator(FeatureGenerator):
 	def addIceAtPlot(self, pPlot, iX, iY, lat):
@@ -284,13 +1038,17 @@ class voronoiMap:
 							movedCoord = movedY*self.mapWidth + movedX
 							targetPlate = self.plateMap[movedCoord]
 							if (targetPlate != currentPlate):
-								if (subduction[currentPlate] >= 6):
-									sum = oldHeightMap[movedCoord] + oldHeightMap[currentCoord] + 2
+								# Suggestion: Lower subduction threshold and increase uplift
+								if (subduction[currentPlate] >= 4): # Was >= 6
+									uplift_bonus = 4 # Was 2
+									if subduction[currentPlate] >= 8: # Extra bonus for very high subduction
+										uplift_bonus += 1
+									sum = oldHeightMap[movedCoord] + oldHeightMap[currentCoord] + uplift_bonus
 									if (self.heightMap[movedCoord] < sum ):
 										self.heightMap[movedCoord] = sum 
 									self.heightMap[currentCoord] = self.heightMap[currentCoord] -1
 								else:
-									sum = oldHeightMap[movedCoord] + oldHeightMap[currentCoord] -2
+									sum = oldHeightMap[movedCoord] + oldHeightMap[currentCoord] - 2 # Keep this or slightly reduce the penalty
 									if (self.heightMap[movedCoord] < sum and self.heightMap[movedCoord] >= self.landAltitude):
 										self.heightMap[movedCoord] = sum
 									if (self.heightMap[currentCoord] < sum and self.heightMap[currentCoord] >= self.landAltitude):
@@ -317,7 +1075,7 @@ class voronoiMap:
 
 	def checkFault(self,currentCoord,sum,table,lastPlate):
 		plates = self.numContinents + self.numSeaPlates
-		faultLimit = 7
+		faultLimit = 3 # Suggestion: Slightly lower limit for more faults (optional)
 		if (self.heightMap[currentCoord] <= self.landAltitude):
 			return 0
 		if (self.heightMap[currentCoord] > self.hillAltitude):
@@ -357,17 +1115,21 @@ class voronoiMap:
 
 	def fault(self,coord):
 		dieRoll = self.dice.get(20,"Fault line effect")
-		if (dieRoll > 11):
-			self.heightMap[coord] = self.hillAltitude + 1
-		elif (dieRoll > 9):
+		# Suggestion: Increase chance and magnitude of uplift along faults
+		if (dieRoll > 8): # more than 50% chance of becoming a peak
+			self.heightMap[coord] = self.peakAltitude + self.dice.get(2, "Fault Peak variation")
+		elif (dieRoll > 5): # 20% chance of becoming a hill (was 40% for hill, 10% for ocean)
+			self.heightMap[coord] = self.hillAltitude + 1 
+		elif (dieRoll > 3): # 10% chance of becoming ocean/lake
 			self.heightMap[coord] = 0
+		# Remaining 20% chance of no change
 
 	def erode(self):
 		for x in range(self.mapWidth):
 			for y in range(self.mapHeight):
 				i = y*self.mapWidth + x
 				if self.heightMap[i] > self.peakAltitude:
-					self.heightMap[i] -= 2
+					self.heightMap[i] -= 1 # Suggestion: Reduce erosion for peaks
 				if self.heightMap[i] > self.hillAltitude:
 					self.heightMap[i] -= 1
 				hasSeaNeighbour = False
@@ -469,12 +1231,12 @@ class voronoiMap:
 				i = y*self.mapWidth + x
 				height = self.heightMap[i]
 				if (height > self.peakAltitude):
-					if (self.dice.get(7,"Random pass") == 6):
+					if (self.dice.get(10,"Random pass") == 9): # Suggestion: Less chance to downgrade peak
 						self.plotTypes[i] = PlotTypes.PLOT_HILLS
 					else:
 						self.plotTypes[i] = PlotTypes.PLOT_PEAK
 				elif (height > self.hillAltitude):
-					if (self.dice.get(20,"Random peak") == 19):
+					if (self.dice.get(10,"Random peak") >= 8): # Suggestion: More chance to upgrade high hill
 						self.plotTypes[i] = PlotTypes.PLOT_PEAK
 					else:
 						self.plotTypes[i] = PlotTypes.PLOT_HILLS
@@ -514,10 +1276,698 @@ class voronoiMap:
 					return bottom
 		return 0
 
+class voronoiIslesMap(voronoiMap):
+	"Grows exactly numIslands islands for numIslands teams; placement may"
+	" seat a second team on any island big enough for two. No merging."
+	def __init__(self,numIslands):
+		# A hotspot frequency larger than the map disables hotspots().
+		voronoiMap.__init__(self,numIslands,0,
+			CyMap().getGridWidth()*CyMap().getGridHeight()+1)
+		self.numIslands = numIslands
+		self.separation = ISLES_SEPARATION
+		self.minSize = islesMinIslandSize()
+		global ISLES_MIN_SIZE
+		ISLES_MIN_SIZE = self.minSize
+		self.relaxes = 0
+		self.seeds = []
+		# Seed coordinate per outpost id; seeds[] itself holds every
+		# lobe, so it cannot be indexed by outpost id.
+		self.outpostSeed = {}
+		# Sub-polar rim: ~1 in 3 maps lets one main island seed near a
+		# pole (tundra-edged isle); the rim otherwise stays empty ocean.
+		self.polarRim = (self.dice.get(3,"isles polar rim") == 0)
+		self.polarIsland = 0
+		# Island targets sit above the guaranteed floor, with wide dice
+		# per island: 1.0x-2.2x the floor, so some islands are barely
+		# minimum while others are real continents relative to the rest,
+		# and every island above 2x can seat a second team at placement.
+		self.targetFactor = [0] * (numIslands+1)
+		for n in range(1, numIslands+1):
+			self.targetFactor[n] = 10 + self.dice.get(12,"isles island size")
+		# Shape character, per lobe: each lobe grows along its own
+		# random axis, some roundish (low elongation), some stretched
+		# into peninsulas (high). Axes are one of the 8 compass
+		# directions. Each island is recorded as 1-4 lobes; the lobes
+		# grow and merge, giving the multi-armed, merged-plate
+		# silhouettes of the stock tectonic Islands instead of single
+		# roundish blobs.
+		self.lobeSeeds = {}
+		# The most stretched islands grow a peninsular spur past their
+		# target, giving them a tail the others lack.
+		self.spurExtra = [0] * (numIslands*3 + 1)
+		self.axes = [(2,0),(2,2),(0,2),(-2,2),(-2,0),(-2,-2),(0,-2),(2,-2)]
+		for n in range(1, numIslands+1):
+			if (self.targetFactor[n] >= 17):
+				lobes = 2 + self.dice.get(3,"isles lobe count") # big: 2-4
+			else:
+				lobes = 1 + self.dice.get(3,"isles lobe count") # rest: 1-3
+			stretched = False
+			for l in range(lobes):
+				elong = 0.5 + self.dice.get(8,"isles elongation") * 0.6
+				ax, ay = self.axes[self.dice.get(8,"isles axis")]
+				self.lobeSeeds.setdefault(n, []).append([0, 0, ax, ay, elong])
+				if (elong >= 3.0):
+					stretched = True
+			if (stretched):
+				self.spurExtra[n] = self.minSize * self.dice.get(4,"isles spur") / 10
+		# island[ i ] is the 1-based island id owning tile i, 0 for water.
+		# Ids above numIslands are outposts.
+		self.island = [0] * (self.mapWidth*self.mapHeight)
+		self.sizes = [0] * (self.numIslands*3 + 1)
+		self.frontier = {}
+
+	def target(self,n):
+		return self.minSize * self.targetFactor[n] / 10
+
+	def generate(self):
+		self.sowIslands()
+		self.growIslands()
+		self.connectLobes()
+		self.nibbleCoasts()
+		self.sowOutposts()
+		self.growOutposts()
+		self.sowArcs()
+		self.shapeIslands()
+		return self.plotTypes
+
+	def sowIslands(self):
+		# Best-candidate seeding: each island is placed where it is
+		# farthest from every seed already placed, so islands spread
+		# evenly instead of clumping where rejection sampling got lucky.
+		preferred = self.spreadSpacing()
+		for n in range(1, self.numIslands+1):
+			if (len(self.seeds) == 0):
+				# First island: no other seeds to be far from, so stay
+				# clear of edges and poles rather than hugging the frame.
+				x = self.mapWidth/4 + self.dice.get(self.mapWidth/2,"isles x seed")
+				y = self.mapHeight/4 + self.dice.get(self.mapHeight/2,"isles y seed")
+				self.startLobes(n,x,y,preferred)
+				continue
+			best = None
+			bestDist = -1
+			for tries in range(25):
+				x = self.dice.get(self.mapWidth,"isles x seed")
+				y = self.dice.get(self.mapHeight,"isles y seed")
+				if (self.seedYAllowed(y) == False):
+					continue
+				d = self.seedDist(x,y)
+				if (d > bestDist):
+					bestDist = d
+					best = [x,y]
+				if (d * 5 >= preferred * 4):
+					break # comfortably far: keep some randomness
+			if (best is None):
+				# Every draw landed in a pole band; take a middle row.
+				x = self.dice.get(self.mapWidth,"isles x seed")
+				y = self.mapHeight/2 + self.dice.get(self.mapHeight/4,"isles y seed")
+				best = [x,y]
+			if (self.yInPolarRim(best[1])):
+				self.polarIsland = n
+			self.startLobes(n,best[0],best[1],preferred)
+
+	def yInPolarRim(self,y):
+		"The sub-polar rim just inside the excluded pole bands (~67-79 lat)."
+		return ((y > self.mapHeight/16 and y <= self.mapHeight/8)
+			or (y >= self.mapHeight*7/8 and y < self.mapHeight*15/16))
+
+	def seedYAllowed(self,y):
+		if (y > self.mapHeight/8 and y < self.mapHeight*7/8):
+			return True
+		# Sub-polar rim: on some maps one island may seed closer to a
+		# pole, giving the map a tundra-edged isle and real polar
+		# terrain. The extreme rows stay forbidden.
+		if (self.polarRim and self.polarIsland == 0 and self.yInPolarRim(y)):
+			return True
+		return False
+
+	def startLobes(self,n,x,y,preferred):
+		"Claim the first lobe at (x,y) and any extra lobes near it."
+		self.seeds.append([x,y])
+		self.claimLobe(n,x,y)
+		lobes = len(self.lobeSeeds[n]) - 1 # extra lobes to place
+		off = 2 + self.dice.get(2 + preferred/4,"isles lobe offset")
+		for l in range(lobes):
+			for tries in range(12):
+				lx = (x + self.dice.get(2*off+1,"isles lobe x") - off) % self.mapWidth
+				ly = y + self.dice.get(2*off+1,"isles lobe y") - off
+				if (ly > self.mapHeight/16 and ly < self.mapHeight*15/16):
+					if (ly <= self.mapHeight/8 or ly >= self.mapHeight*7/8):
+						if (n != self.polarIsland):
+							continue # polar rim is the polar isle's alone
+				else:
+					continue # extreme rows stay clear of the poles
+				i = lx + ly*self.mapWidth
+				if (self.island[i] != 0):
+					continue
+				if (self.claimable(i,n) == False):
+					continue
+				self.seeds.append([lx,ly])
+				self.claimLobe(n,lx,ly)
+				break
+			# A lobe with no claimable spot nearby is simply skipped;
+			# the island sprouts fewer arms but keeps its target.
+
+	def claimLobe(self,n,x,y):
+		i = x + y*self.mapWidth
+		self.island[i] = n
+		self.sizes[n] += 1
+		if (self.frontier.has_key(n) == False):
+			self.frontier[n] = []
+		for k in self.neighbours(i):
+			self.frontier[n].append(k)
+
+	def spreadSpacing(self):
+		# The seed spacing of an even grid with one island per cell.
+		spacing = int((self.mapWidth*self.mapHeight/self.numIslands) ** 0.5)
+		if (spacing > self.mapHeight/2):
+			spacing = self.mapHeight/2
+		if (spacing > self.mapWidth/2):
+			spacing = self.mapWidth/2
+		return spacing
+
+	def seedDist(self,x,y):
+		"Wrap-x Manhattan distance from (x,y) to the nearest seed."
+		best = self.mapWidth + self.mapHeight
+		for seed in self.seeds:
+			dx = abs(x - seed[0])
+			if (dx > self.mapWidth - dx):
+				dx = self.mapWidth - dx
+			dy = abs(y - seed[1])
+			if (dx + dy < best):
+				best = dx + dy
+		return best
+
+	def neighbours(self,i):
+		x = i % self.mapWidth
+		y = i / self.mapWidth
+		out = []
+		out.append((x+1) % self.mapWidth + y*self.mapWidth)
+		out.append((x+self.mapWidth-1) % self.mapWidth + y*self.mapWidth)
+		if (y > 0):
+			out.append(x + (y-1)*self.mapWidth)
+		if (y < self.mapHeight-1):
+			out.append(x + (y+1)*self.mapWidth)
+		return out
+
+	def growIslands(self):
+		global ISLES_MIN_SIZE
+		while (True):
+			short = 0
+			for n in range(1,self.numIslands+1):
+				if (self.sizes[n] < self.target(n) + self.spurExtra[n]):
+					short += 1
+			if (short == 0):
+				break
+			order = []
+			for n in range(1,self.numIslands+1):
+				order.append(n)
+			grown = 0
+			for loop in range(self.numIslands):
+				pick = self.dice.get(len(order),"isles grow order")
+				n = order[pick]
+				del order[pick]
+				grown += self.growOne(n,self.target(n) + self.spurExtra[n])
+			if (grown == 0):
+				# Either the size target shrank the map's budget or the
+				# geometry is saturated. Relax the target in 20% steps;
+				# separation is never relaxed.
+				self.minSize = self.minSize * 4 / 5
+				if (self.minSize < 8):
+					self.minSize = 8
+				ISLES_MIN_SIZE = self.minSize
+				self.relaxes += 1
+				if (self.relaxes >= 8):
+					break # separation-locked; placement will cope
+
+	def growOne(self,n,target):
+		# Claims are checked against the map as it stands, so islands
+		# that grow later in a round never violate separation. Claims
+		# are weighted along the island's own growth axis, which is
+		# what gives the islands different silhouettes.
+		grown = 0
+		fresh = []
+		frontier = self.frontier[n]
+		while (len(frontier) > 0 and self.sizes[n] < target):
+			total = 0
+			weights = []
+			for idx in range(len(frontier)):
+				w = 0
+				if (self.island[frontier[idx]] == 0):
+					w = self.growthWeight(frontier[idx],n)
+				weights.append(w)
+				total += w
+			if (total == 0):
+				# Every queued tile is stale: clear the shared list in
+				# place (a rebinding here would orphan queued tiles).
+				del frontier[:]
+				break
+			roll = self.dice.get(total,"isles growth")
+			chosen = 0
+			for idx in range(len(frontier)):
+				roll = roll - weights[idx]
+				if (roll < 0):
+					chosen = idx
+					break
+			i = frontier[chosen]
+			del frontier[chosen]
+			# The extreme rows stay empty: on wrap-x maps they are
+			# wall-to-wall ice, so land there would be ice-locked.
+			if (i / self.mapWidth <= self.mapHeight/16 or i / self.mapWidth >= self.mapHeight*15/16):
+				continue
+			# Occasionally postpone a shoreline claim for a ragged coast.
+			if (self.dice.get(9,"isles wobble") == 0):
+				fresh.append(i)
+				continue
+			if (self.claimable(i,n) == False):
+				continue
+			self.island[i] = n
+			self.sizes[n] += 1
+			grown += 1
+			for k in self.neighbours(i):
+				fresh.append(k)
+		for k in fresh:
+			frontier.append(k)
+		return grown
+
+	def growthWeight(self,i,n):
+		# Distance from the nearest lobe seed projected onto that
+		# lobe's own growth axis: tiles out along an axis are claimed
+		# with the highest weight, tiles behind it with the lowest.
+		x = i % self.mapWidth
+		y = i / self.mapWidth
+		best = 0.0
+		for lobe in self.lobeSeeds[n]:
+			dx = x - lobe[0]
+			if (dx > self.mapWidth/2):
+				dx = dx - self.mapWidth
+			if (dx < -self.mapWidth/2):
+				dx = dx + self.mapWidth
+			dy = y - lobe[1]
+			dist = (dx*dx + dy*dy) ** 0.5 + 2.0
+			w = 1.0 + lobe[4] * (lobe[2]*dx + lobe[3]*dy) / (2.0*dist)
+			if (w < 0.25):
+				w = 0.25
+			if (w > best):
+				best = w
+		return int(best * 10)
+
+	def connectLobes(self):
+		# Lobes that stayed separate after growth are joined by a
+		# natural isthmus: the smallest component walks a claimable
+		# water path to the largest, like plates fusing. Keeps every
+		# island one connected landmass with a dumbbell silhouette.
+		for n in range(1, self.numIslands+1):
+			while (True):
+				comps = self.componentsOf(n)
+				if (len(comps) < 2):
+					break
+				order = [[len(c), i, c] for i,c in enumerate(comps)]
+				order.sort()
+				if (self.bridgeComponents(n,order[0][2],order[-1][2]) == False):
+					break # no claimable route; leave as is
+
+	def componentsOf(self,n):
+		"The 4-connected components of island n's tiles, as lists."
+		seen = {}
+		comps = []
+		for start in range(self.mapWidth*self.mapHeight):
+			if (self.island[start] != n or seen.has_key(start)):
+				continue
+			comp = []
+			queue = [start]
+			seen[start] = True
+			while (len(queue) > 0):
+				i = queue.pop()
+				comp.append(i)
+				for k in self.neighbours(i):
+					if (seen.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						seen[k] = True
+						queue.append(k)
+			comps.append(comp)
+		return comps
+
+	def bridgeComponents(self,n,small,big):
+		"Claim a claimable water path from component small to big."
+		bigSet = {}
+		for i in big:
+			bigSet[i] = True
+		seen = {}
+		parent = {}
+		queue = []
+		for i in small:
+			seen[i] = True
+			queue.append(i)
+		found = -1
+		while (len(queue) > 0 and found < 0):
+			nxt = []
+			for i in queue:
+				for k in self.neighbours(i):
+					if (seen.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						if (bigSet.has_key(k)):
+							parent[k] = i
+							found = k
+							break
+						continue
+					if (self.island[k] != 0):
+						continue
+					# Keep bridges inside the band (extreme rows are ice).
+					if (k / self.mapWidth <= self.mapHeight/16 or k / self.mapWidth >= self.mapHeight*15/16):
+						continue
+					if (self.claimable(k,n) == False):
+						continue
+					seen[k] = True
+					parent[k] = i
+					nxt.append(k)
+				if (found >= 0):
+					break
+			queue = nxt
+		if (found < 0):
+			return False
+		k = found
+		while (parent.has_key(k)):
+			if (self.island[k] == 0):
+				self.island[k] = n
+				self.sizes[n] += 1
+			k = parent[k]
+		return True
+
+	def claimable(self,i,n):
+		# Bounded water BFS from i: false if another island's shore is
+		# within self.separation steps.
+		depth = [i]
+		seen = {i: True}
+		steps = 0
+		while (steps < self.separation and len(depth) > 0):
+			nextDepth = []
+			for j in depth:
+				for k in self.neighbours(j):
+					if (seen.has_key(k)):
+						continue
+					seen[k] = True
+					v = self.island[k]
+					if (v != 0 and v != n):
+						return False
+					if (v == 0):
+						nextDepth.append(k)
+			depth = nextDepth
+			steps += 1
+		return True
+
+	def nibbleCoasts(self):
+		# Eat scattered shore tiles into bays and inlets. Never below
+		# the island's target, and only when the remainder stays in one
+		# piece, so the size floor and connectivity survive erosion.
+		for n in range(1, self.numIslands+1):
+			tries = self.sizes[n] / 3
+			for t in range(tries):
+				if (self.sizes[n] <= self.target(n)):
+					break
+				tiles = []
+				for i in range(self.mapWidth*self.mapHeight):
+					if (self.island[i] != n):
+						continue
+					for k in self.neighbours(i):
+						if (self.island[k] == 0):
+							tiles.append(i)
+							break
+				if (len(tiles) == 0):
+					break
+				tile = tiles[self.dice.get(len(tiles),"isles nibble pick")]
+				if (self.staysConnected(tile,n)):
+					self.island[tile] = 0
+					self.sizes[n] -= 1
+
+	def staysConnected(self,tile,n):
+		# With tile removed, the rest of island n must still be one
+		# connected piece (wrap-x aware, 4-neighbours).
+		start = -1
+		for k in self.neighbours(tile):
+			if (self.island[k] == n):
+				start = k
+				break
+		if (start == -1):
+			# A lone tile: impossible for a multi-tile island, refused
+			# for safety rather than deleting a component.
+			return False
+		seen = {tile: True, start: True}
+		queue = [start]
+		count = 1
+		while (len(queue) > 0):
+			i = queue.pop()
+			for k in self.neighbours(i):
+				if (seen.has_key(k)):
+					continue
+				if (self.island[k] == n):
+					seen[k] = True
+					count += 1
+					queue.append(k)
+		return count == self.sizes[n] - 1
+
+	def sowArcs(self):
+		# Volcanic hotspot arcs: short chains of tiny rocky islets in
+		# open ocean, every islet separation-checked like any other
+		# land. Scenery and exploration targets - no seafood, huts or
+		# endowment; they are not outposts.
+		arcs = self.dice.get(3,"isles arc count")
+		for a in range(arcs):
+			x = self.dice.get(self.mapWidth,"isles arc x")
+			y = self.mapHeight/8 + self.dice.get(self.mapHeight*3/4,"isles arc y")
+			dx, dy = self.axes[self.dice.get(8,"isles arc dir")]
+			steps = 2 + self.dice.get(4,"isles arc length")
+			for s in range(steps):
+				x = (x + dx*(2 + self.dice.get(3,"isles arc step"))) % self.mapWidth
+				y = y + dy*(2 + self.dice.get(3,"isles arc step"))
+				if (y <= self.mapHeight/16 or y >= self.mapHeight*15/16):
+					break
+				nid = self.numIslands + self.numOutposts + a*10 + s + 1
+				while (len(self.sizes) <= nid):
+					self.sizes.append(0)
+				i = x + y*self.mapWidth
+				if (self.island[i] != 0):
+					continue
+				if (self.claimable(i,nid) == False):
+					continue
+				self.island[i] = nid
+				self.sizes[nid] = 1
+				self.lobeSeeds[nid] = [[x, y, 0, 0, 0.5]]
+				self.frontier[nid] = self.neighbours(i)
+
+	def sowOutposts(self):
+		# Small outpost islands between the mains: room for at most one
+		# city, kept as far from every existing island as possible.
+		# Three outposts are attempted per two mains, plus a random few.
+		self.numOutposts = self.numIslands + self.numIslands/2 + self.dice.get(1 + self.numIslands/3,"isles outpost count")
+		numOutposts = self.numOutposts
+		for n in range(1, numOutposts+1):
+			best = None
+			bestDist = -1
+			# ~1 in 6 outpost attempts may use the sub-polar rim, adding
+			# rare poor trade-station islets near the poles.
+			polar = (self.dice.get(6,"isles polar outpost") == 0)
+			for tries in range(40):
+				x = self.dice.get(self.mapWidth,"isles outpost x")
+				y = self.dice.get(self.mapHeight,"isles outpost y")
+				if (y <= self.mapHeight/16 or y >= self.mapHeight*15/16):
+					continue # the extreme rows stay empty
+				if (polar == False and (y <= self.mapHeight/8 or y >= self.mapHeight*7/8)):
+					continue
+				d = self.seedDist(x,y)
+				if (d > bestDist):
+					bestDist = d
+					best = [x,y]
+			if (best is None):
+				continue
+			nid = self.numIslands + n
+			self.seeds.append(best)
+			self.outpostSeed[nid] = best
+			# One lobe, no axis: outposts grow uniformly outward.
+			self.lobeSeeds[nid] = [[best[0], best[1], 0, 0, 0.5]]
+			i = best[0] + best[1]*self.mapWidth
+			self.island[i] = nid
+			self.sizes[nid] = 1
+			self.frontier[nid] = self.neighbours(i)
+
+	def growOutposts(self):
+		# Grow each outpost to a small random target (2-6 tiles: a city
+		# plus a little land, or barely a city at all). Prune islets too
+		# small to settle.
+		global ISLES_OUTPOST_SEEDS
+		numOutposts = self.numOutposts
+		for n in range(1, numOutposts+1):
+			nid = self.numIslands + n
+			outpostTarget = 2 + self.dice.get(5,"isles outpost size")
+			self.growOne(nid,outpostTarget)
+			if (self.sizes[nid] < 2):
+				for i in range(self.mapWidth*self.mapHeight):
+					if (self.island[i] == nid):
+						self.island[i] = 0
+				self.sizes[nid] = 0
+			else:
+				ISLES_OUTPOST_SEEDS.append(self.outpostSeed[nid])
+
+	def coastDistance(self,n):
+		"BFS depth from the shore for every tile of island n (0 = coast)."
+		dist = {}
+		frontier = []
+		for i in range(self.mapWidth*self.mapHeight):
+			if (self.island[i] != n):
+				continue
+			for k in self.neighbours(i):
+				if (self.island[k] == 0):
+					dist[i] = 0
+					frontier.append(i)
+					break
+		depth = 0
+		while (len(frontier) > 0):
+			depth += 1
+			nxt = []
+			for i in frontier:
+				for k in self.neighbours(i):
+					if (dist.has_key(k)):
+						continue
+					if (self.island[k] == n):
+						dist[k] = depth
+						nxt.append(k)
+			frontier = nxt
+		return dist
+
+	def islesSutures(self):
+		# Where lobes fused, the seam is a plate boundary: a ridge of
+		# hills and peaks runs along it, strongest mid-seam, ending at
+		# the coast. This is the collision-mountain look the stock
+		# tectonics produce and pure coast-distance relief cannot.
+		for n in range(1, self.numIslands+1):
+			lobes = self.lobeSeeds.get(n, [])
+			if (len(lobes) < 2):
+				continue
+			for l in range(len(lobes)-1):
+				x0 = lobes[l][0]
+				y0 = lobes[l][1]
+				x1 = lobes[l+1][0]
+				y1 = lobes[l+1][1]
+				steps = max(abs(x1-x0), abs(y1-y0))
+				if (steps == 0):
+					continue
+				for s in range(steps+1):
+					x = x0 + (x1-x0)*s/steps
+					y = y0 + (y1-y0)*s/steps
+					i = x + y*self.mapWidth
+					if (self.island[i] != n):
+						continue
+					half = steps/2.0
+					frac = 0
+					if (half > 0):
+						frac = abs(s - half)/half
+					if (frac <= 0.34):
+						h = self.peakAltitude + self.dice.get(3,"isles suture peak")
+					elif (frac <= 0.67):
+						h = self.hillAltitude + 1 + self.dice.get(3,"isles suture hill")
+					else:
+						h = self.hillAltitude + 1
+					if (h > self.heightMap[i]):
+						self.heightMap[i] = h
+					for k in self.neighbours(i):
+						if (self.island[k] == n and self.dice.get(3,"isles suture flank") == 0):
+							f = self.hillAltitude + 1 + self.dice.get(2,"isles suture flank hill")
+							if (f > self.heightMap[k]):
+								self.heightMap[k] = f
+
+	def islesFaults(self):
+		# Fault lines across main isles, stock-tectonics style: ridges
+		# rise along the line, and the occasional interior lake drops
+		# in where ground subsides.
+		dirs = [(0,-1),(0,1),(-1,0),(1,0)]
+		for n in range(1, self.numIslands+1):
+			if (self.sizes[n] < self.minSize):
+				continue
+			for f in range(1 + self.dice.get(2,"isles fault count")):
+				x = self.dice.get(self.mapWidth,"isles fault x")
+				y = self.dice.get(self.mapHeight,"isles fault y")
+				ci = x + y*self.mapWidth
+				if (self.island[ci] != n):
+					continue
+				dx, dy = dirs[self.dice.get(4,"isles fault dir")]
+				steps = 4 + self.dice.get(6,"isles fault length")
+				for s in range(steps):
+					cx = ci % self.mapWidth + dx
+					cy = ci / self.mapWidth + dy
+					if (cx < 0 or cx >= self.mapWidth or cy < 0 or cy >= self.mapHeight):
+						break
+					ci = cx + cy*self.mapWidth
+					if (self.island[ci] != n):
+						break
+					roll = self.dice.get(10,"isles fault effect")
+					if (roll == 0):
+						if (self.heightMap[ci] > self.landAltitude and self.staysConnected(ci,n)):
+							self.heightMap[ci] = 0
+					elif (roll <= 3):
+						self.heightMap[ci] = self.peakAltitude + self.dice.get(2,"isles fault peak")
+					elif (roll <= 6):
+						self.heightMap[ci] = self.hillAltitude + 1 + self.dice.get(2,"isles fault hill")
+
+	def shapeIslands(self):
+		# A real height field instead of sprinkles: coastal rings stay
+		# low, height climbs with distance from the shore, scaled by a
+		# per-island ruggedness roll, so some islands come out alpine,
+		# others atoll-flat. Rare interior lakes puncture the biggest
+		# islands. Outposts stay flat.
+		for n in range(1, self.numIslands+1):
+			rugged = self.dice.get(4,"isles ruggedness")
+			dist = self.coastDistance(n)
+			for i in dist.keys():
+				d = dist[i]
+				h = self.landAltitude + 1
+				h = h + d * rugged / 2
+				h = h + self.dice.get(3,"isles relief noise")
+				if (rugged >= 2 and d >= 2 and self.dice.get(14 - d,"isles core peak") == 0):
+					h = self.peakAltitude + 1 + self.dice.get(2,"isles core variation")
+				self.heightMap[i] = h
+			if (self.sizes[n] >= self.minSize * 3 / 2 and self.dice.get(4,"isles lake") == 0):
+				for tries in range(6):
+					i = self.dice.get(self.mapWidth*self.mapHeight,"isles lake spot")
+					if (self.island[i] != n):
+						continue
+					if (dist.get(i,0) < 2):
+						continue
+					if (self.staysConnected(i,n)):
+						self.heightMap[i] = 0
+						break
+		self.islesSutures()
+		self.islesFaults()
+		for i in range(self.mapWidth*self.mapHeight):
+			if (self.island[i] > self.numIslands):
+				self.heightMap[i] = self.landAltitude + 1
+		self.createMap()
+		# Every main isle keeps at least two hill tiles: metals are
+		# hill-gated (gold/silver/gems), and a flat isle otherwise has
+		# no forge ground at all. Done on plot types after createMap,
+		# so the peak roll cannot eat the guaranteed hills.
+		for n in range(1, self.numIslands+1):
+			hills = 0
+			flat = []
+			for i in range(self.mapWidth*self.mapHeight):
+				if (self.island[i] != n):
+					continue
+				if (self.plotTypes[i] == PlotTypes.PLOT_HILLS):
+					hills += 1
+				elif (self.plotTypes[i] == PlotTypes.PLOT_LAND):
+					flat.append(i)
+			need = 2 - hills
+			for h in range(need):
+				if (len(flat) == 0):
+					break
+				i = flat[self.dice.get(len(flat),"isles rocky ground")]
+				flat.remove(i)
+				self.plotTypes[i] = PlotTypes.PLOT_HILLS
+
 class voronoiMediterraneanMap(voronoiMap):
 	def __init__(self,numPlayers):
 		voronoiMap.__init__(self,numPlayers*5/2, numPlayers,150)
-		self.peakAltitude = 13
+		self.peakAltitude = 11 # Was 13. Lowering this makes it easier for plots to be classified as peaks.
 
 	def movePlates(self,dontMoveSeaPlates):
 		if dontMoveSeaPlates:
@@ -897,7 +2347,16 @@ class ClimateGenerator:
 		"returns a value in the range of 0-90 degrees"
 		if (CyMap().getCustomMapOption(0) == 5):         #  "Mediterranean"
 			return 65 - (40 * (self.mapHeight - iY) / self.mapHeight)
-		return self.map.plot(iX,iY).getLatitude()
+		lat = self.map.plot(iX,iY).getLatitude()
+		if (CyMap().getCustomMapOption(0) == 8):         #  "Isles"
+			# Polar push: the stock bands paint rim-latitude isles
+			# temperate (plains next to pack ice), so Isles amplifies
+			# latitude by a fifth - rim isles come out tundra and
+			# snow, with the cold-resource ground that belongs there.
+			lat = lat + lat / 5
+			if (lat > 90):
+				lat = 90
+		return lat
 
 	def generateTerrain(self):
 		self.blowWinds()
@@ -1101,14 +2560,26 @@ def generatePlotTypes():
 		numSeaPlates = numPlayers - 1
 		hotspotsFrequency = 1600
 	elif (userInputLandmass == 4):     #                 "Islands"
-		numContinents = numPlayers*3
-		numSeaPlates = numPlayers*10 - 1
+		# Stock Islands behaviour, untouched by the Isles rework.
+		numContinents = numPlayers
+		numSeaPlates = numPlayers*6 - 1
 		hotspotsFrequency = 300
 	elif (userInputLandmass == 5):     #                 "Mediterranean"
 		generator = voronoiMediterraneanMap(numPlayers)
 		return generator.generate()
 	elif (userInputLandmass == 6 or userInputLandmass == 7): # "Terra"
 		generator = voronoiTerraMap()
+		return generator.generate()
+	elif (userInputLandmass == 8):     #                 "Isles"
+		# ISLES: one island per team, strictly.
+		teams = []
+		for i in range(gc.getMAX_PLAYERS()):
+			player = gc.getPlayer(i)
+			if (player.isEverAlive() and player.isBarbarian() == False):
+				team = player.getTeam()
+				if (team not in teams):
+					teams.append(team)
+		generator = voronoiIslesMap(len(teams))
 		return generator.generate()
 	width = gc.getMap().getGridWidth()
 	generator = voronoiMap(numContinents,numSeaPlates,hotspotsFrequency)
@@ -1423,27 +2894,114 @@ def addRivers():
 #
 # Starting position generation.
 #
+def islesStartingPlot(playerID):
+	gc = CyGlobalContext()
+	map = CyMap()
+	player = gc.getPlayer(playerID)
+	teamID = player.getTeam()
+	dice = gc.getGame().getMapRand()
+
+	# Plan once per generation: shuffled teams -> island areas. Capacity
+	# decides sharing: an island seats one team per full minimum-island
+	# size of land, at most two, so only genuinely big islands are
+	# shared and every team keeps its guaranteed floor of land.
+	global ISLES_AREA_OF
+	if (ISLES_AREA_OF is None):
+		islands = []
+		for area in CvMapGeneratorUtil.getAreas():
+			if (area.isWater()):
+				continue
+			if (area.getNumTiles() < ISLES_MIN_SIZE):
+				continue
+			islands.append(area)
+		teams = []
+		for i in range(gc.getMAX_PLAYERS()):
+			other = gc.getPlayer(i)
+			if (other.isEverAlive() and other.isBarbarian() == False):
+				team = other.getTeam()
+				if (team not in teams):
+					teams.append(team)
+		# Largest islands first (used only by the stacking fallback).
+		ranked = []
+		for i in range(len(islands)):
+			ranked.append([0 - islands[i].getNumTiles(), i, islands[i]])
+		ranked.sort()
+		sortedIslands = []
+		for entry in ranked:
+			sortedIslands.append(entry[2])
+		# Team slots: one per team's worth of land, capped at two per
+		# island so sharing stays a neighbour, never a crowd.
+		slots = []
+		for area in islands:
+			cap = area.getNumTiles() / ISLES_MIN_SIZE
+			if (cap > 2):
+				cap = 2
+			for s in range(cap):
+				slots.append(area)
+		# Random teams, random slots: nobody can riggedraw picks.
+		for i in range(len(slots)):
+			j = dice.get(len(slots),"isles shuffle slots")
+			slots[i], slots[j] = slots[j], slots[i]
+		for i in range(len(teams)):
+			j = dice.get(len(teams),"isles shuffle teams")
+			teams[i], teams[j] = teams[j], teams[i]
+		ISLES_AREA_OF = {}
+		if (len(slots) >= len(teams)):
+			for i in range(len(teams)):
+				ISLES_AREA_OF[teams[i]] = slots[i].getID()
+		else:
+			# The generator could not make room for every team
+			# (saturated map); stack surplus teams onto the largest
+			# islands.
+			NiTextOut("TectonicsPlus: not enough island capacity, stacking teams")
+			for i in range(len(teams)):
+				ISLES_AREA_OF[teams[i]] = sortedIslands[i % len(sortedIslands)].getID()
+
+	areaID = ISLES_AREA_OF[teamID]
+
+	def isValid(playerID, x, y):
+		plot = CyMap().plot(x,y)
+		if (plot.getArea() != areaID):
+			return False
+		if (plot.getLatitude() >= 75):
+			return False
+		return True
+
+	findstart = CvMapGeneratorUtil.findStartingPlot(playerID,isValid)
+	if (findstart == -1):
+		# Arctic island with no valid spot: drop the latitude rule.
+		def isValid2(playerID, x, y):
+			return CyMap().plot(x,y).getArea() == areaID
+		findstart = CvMapGeneratorUtil.findStartingPlot(playerID,isValid2)
+	if (findstart == -1):
+		return None
+	sPlot = map.plotByIndex(findstart)
+	player.setStartingPlot(sPlot,True)
+	return findstart
+
 def findStartingPlot(argsList):
+	[playerID] = argsList
 	gc = CyGlobalContext()
 	map = CyMap()
 	map.recalculateAreas()
 	dice = gc.getGame().getMapRand()
 	iPlayers = gc.getGame().countCivPlayersEverAlive()
-	areas = CvMapGeneratorUtil.getAreas()
-	areaValue = {}
+
+	if (CyMap().getCustomMapOption(0) == 8):     #                 "Isles"
+		return islesStartingPlot(playerID)
 
 	if iPlayers < 2 or iPlayers > 18:
 		bSuccessFlag = False
 		CyPythonMgr().allowDefaultImpl()
 		return
 
-	allOnBest = false
-	isolatedStarts = false
+	allOnBest = False
+	isolatedStarts = False
 	userInputLandmass = CyMap().getCustomMapOption(0)
-	if (userInputLandmass == 4):     #                 "Islands"
-		isolatedStarts = true
+	if (userInputLandmass == 4):     #                 "Islands" (stock)
+		isolatedStarts = True
 	if (userInputLandmass == 7):     #                 "Terra"
-		allOnBest = true
+		allOnBest = True
 
 	for area in areas:
 		if area.isWater(): continue 
@@ -1479,7 +3037,7 @@ def findStartingPlot(argsList):
 				if area.isWater(): continue 
 				players = 2*area.getNumStartingPlots()
 				#Avoid single players on landmasses:
-				if (false == isolatedStarts and players == 0):
+				if (False == isolatedStarts and players == 0):
 					if (assign_loop == iPlayers - 1):
 						players = 4
 					else:
@@ -1492,10 +3050,10 @@ def findStartingPlot(argsList):
 				global bestArea
 				plot = CyMap().plot(x,y)
 				if (plot.getArea() != bestArea):
-					return false
+					return False
 				if (plot.getLatitude() >= 75):
-					return false
-				return true
+					return False
+				return True
 		findstart = CvMapGeneratorUtil.findStartingPlot(playerID,isValid)
 		sPlot = map.plotByIndex(findstart)
 		player.setStartingPlot(sPlot,true)

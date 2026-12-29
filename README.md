@@ -40,7 +40,7 @@ Desktop or WSL2, with paths adjusted accordingly.
 
 ## Maps so far
 
-- `TectonicsIsles.py` — forked from the brilliant Tectonics.py by
+- `TectonicsPlus.py` — forked from the brilliant Tectonics.py by
   Laurent Di Cesare: a ninth landmass option, **Isles** which is a
   varied archipelago kept apart until Optics/Astronomy. Island sizes
   and shapes roll widely around a fair per-team floor, and islands
@@ -53,8 +53,6 @@ Desktop or WSL2, with paths adjusted accordingly.
   predating the repo. All share his plate-tectonic core; each varies
   one knob:
 
-  - `Tectonics_2.py` — two-line change: triple the continental plates
-    and nearly double the sea plates. Smaller landmasses, more islands.
   - `TectonicsGemini.py` — terrain tuned for more mountains: subduction
     fires sooner and uplifts harder, fault lines triple, peaks erode
     and downgrade less. The intent is delineated regions walled by
@@ -65,6 +63,8 @@ Desktop or WSL2, with paths adjusted accordingly.
   - `FracturedIsles.py` — plate-sim archipelago with Isles fairness;
     removed after local trials proved the approach but before
     in-game verification. See git history (`e851202`).
+  - `Tectonics_2.py` — two-line fork (more, smaller plates); removed
+    as redundant. See git history.
 
 To play, copy any `maps/*.py` into your Beyond the Sword `PublicMaps`
 directory and pick it in the custom game screen. Works under mods
