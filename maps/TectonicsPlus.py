@@ -216,16 +216,16 @@ def isAdvancedMap():
 def isSeaLevelMap():
 	return 0
 
-def getNumCustomMapOptions():
-	# The Constraint and Water dials exist for Corridors only: the
-	# dialogue gets two options unless Corridors is the selected
-	# landmass. If the exe does not re-query this on selection change,
-	# the stale rows linger - harmless, since only the Corridors
-	# generator reads them.
-	if (CyMap().getCustomMapOption(0) == 9):
-		return 4
-	return 2
+def getNumHiddenCustomMapOptions():
+	return 0
 
+def getNumCustomMapOptions():
+	# Static: the exe re-renders the dialogue on every selection change
+	# and queries the hooks with unset options reading -1, so a count
+	# keyed on the current landmass desyncs the bindings (dials reverted
+	# to defaults mid-dialogue). Constraint and Water are Corridors
+	# knobs; they sit inert on other landmasses.
+	return 4
 def getCustomMapOptionName(argsList):
 	index = argsList[0]
 	if (index == 0):
@@ -289,16 +289,29 @@ def getCustomMapOptionDescAt(argsList):
 			return "Isles"
 		if (iSelection == 9):
 			return "Corridors"
-		return unicode(CyTranslator().getText(selection_names[iSelection], ()))
+		if (iSelection < 0 or iSelection > 7):
+			result = "??%d" % iSelection
+		else:
+			result = unicode(CyTranslator().getText(selection_names[iSelection], ()))
 	elif (iOption == 2):
 		# Corridor Constraint (Corridors only): Low/Medium/High.
-		return ["Low", "Medium", "High"][iSelection]
+		if (iSelection < 0 or iSelection > 2):
+			result = "??%d" % iSelection
+		else:
+			result = ["Low", "Medium", "High"][iSelection]
 	elif (iOption == 3):
 		# Corridor Water (Corridors only): share of the map under
 		# water. Medium aims at Lakes' 30%.
-		return ["Low", "Medium", "High"][iSelection]
+		if (iSelection < 0 or iSelection > 2):
+			result = "??%d" % iSelection
+		else:
+			result = ["Low", "Medium", "High"][iSelection]
 	else:
-		return unicode(CyTranslator().getText(aridity_names[iSelection], ()))
+		if (iSelection < 0 or iSelection > 3):
+			result = "??%d" % iSelection
+		else:
+			result = unicode(CyTranslator().getText(aridity_names[iSelection], ()))
+	return result
 
 def getCustomMapOptionDefault(argsList):
 	iOption = argsList[0]
@@ -309,9 +322,7 @@ def getCustomMapOptionDefault(argsList):
 	elif (iOption == 3):
 		return 1 # Medium water: Lakes' 30%
 	else:
-		return 2 # wet
-
-def isClimateMap():
+		return 2 # wetdef isClimateMap():
 	return 0
 
 def generateTerrainTypes():
