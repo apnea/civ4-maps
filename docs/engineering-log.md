@@ -126,6 +126,45 @@ Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes.
 - Preview stubs the bonus phase: `PlotStub` (water/bonus state, `canHaveBonus` proxy = water only), `getInfoTypeForString` returns stub ids; after generation it invokes `addBonusType` for FISH/CLAM/CRAB and FAILs if any `ISLES_OUTPOST_SEEDS` entry lacks an adjacent bonus within radius 2. Outpost seafood is now locally verified (9/9 standard, 27/27 at 18 civs); which *specific* resource appears in game is still the exe's call (terrain/latitude eligibility beyond the water-only proxy).
 - Stub lesson: `CyPythonMgr().allowDefaultImpl()` is attribute-then-call; the `Dummy` needed `__getattr__` as well as `__call__`.
 
+## 2026-12-29 (afternoon) — Corridors option in TectonicsPlus
+
+- New landmass option 9 "Corridors": Lakes plate counts (`1 + teams*3`
+  continents, `teams-1` sea plates, hotspots 1600). Pipeline knobs are
+  the file's inherited Gemini tuning; the corridor behaviour comes from
+  four passes after `createMap`:
+  - `demoteNoise` — every pipeline peak (collision massifs, fault
+    ridges, hotspots) becomes hills, so the only impassable tiles are
+    the deliberate walls. Without this the walkable graph fragments
+    into ~1900 pockets and "corridor" means nothing.
+  - `drawWalls` — seam tiles (land of plate A with an 8-neighbour of
+    land plate B over land; both boundary rows) become peaks, except
+    1-2 dice-picked pass sites per seam pair (Chebyshev spacing ≥ 4);
+    pass sites and their cross-seam facing peaks are forced flat.
+  - `connectRegions` — label walkable components; for each pocket,
+    BFS over land (peaks count as ground) to any other component and
+    clear the path's peaks into a 1-wide gate. Guarantees: one
+    walkable component per landmass.
+  - region-fair seating + pass endowment: `corridorsStartingPlot`
+    (plate regions ≥ floor seat one team, surplus capped at 2/region),
+    `corridorsPassBonus` (BONUS_HORSE flat grass/plains/tundra, else
+    BONUS_IRON — XML gates verified in base-install CIV4BonusInfos.xml:
+    horse `bHills 0`, grass/plains/tundra; iron all terrains both
+    slopes), `corridorsGoodies` (hut on unserved passes).
+- Checker (`--landmass 9`): reachability (one walkable component per
+  landmass — counts distinct components, not tiles: first version
+  counted tiles and false-FAILed 2126), seating capacity, pass
+  walkable/served, mean detour ratio (graph hops / straight-line
+  distance between region reps). Stub `canHaveBonus` models horse/iron
+  (ids 215/216; strategic excluded from the luxury set).
+- Tuning knob: passes per seam `wanted = 1 + dice(2)` in `drawWalls`.
+- Verified: battery 23/23 (14 Isles + 9 Corridors), extended 21/21
+  (standard seeds 6-20, huge 18t/10t, mixed team counts). Detour
+  1.16-2.08 across seeds; duel lowest (small map), large 8p highest.
+- Bugs the trials caught: checker sealed-count counted tiles instead
+  of components; `connectRegions` BFS matched its own pocket's tiles
+  (opened 1 pass per round, stuck at 14 sealed comps) — fixed with
+  `compOf[k] != c`. (`232223a`)
+
 ## 2026-12-29 (late morning) — FracturedIsles (REMOVED)
 
 **Removed same day** (`24703b8`): the approach was proved by local

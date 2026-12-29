@@ -48,7 +48,12 @@ Desktop or WSL2, with paths adjusted accordingly.
   (guaranteed seafood) sit in between. Every main isle is endowed
   with forge metals, stone or marble, and tradeable luxury pairs,
   and cold isles get deer and fur — the stock Islands option stays
-  stock.
+  stock. The tenth option, **Corridors**, is a Lakes-style land map
+  whose continental plate seams are walled by ridges of peaks, with
+  1-2 punched passes per seam — constrained unit movement, measured
+  by the preview checker (reachability, detour ratio). Teams seat
+  one per walled region; every pass carries a strategic bonus or a
+  goody hut.
 - Earlier forks of the stock Tectonics script by Laurent Di Cesare,
   predating the repo. All share his plate-tectonic core; each varies
   one knob:
