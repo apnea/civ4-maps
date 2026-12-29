@@ -2,6 +2,10 @@
 
 Knobs (old→new), verification numbers, bugs and their lessons, retro outcomes. Newest first. The user-facing journal is `LOG.md`; decisions live in `docs/adr/`.
 
+## 2026-12-29 — in-game verification complete
+
+- All open verify items closed in game: dropdown restored after restart, Isles/wet defaults, mineral/luxury/cold-resource endowments, outpost huts, tundra rim isles, sutures/faults/arcs visuals, seafood near ice, AdvCiv XML parity. gamelog: no script failures. No open verify items remain.
+
 ## 2026-12-29 — retro round 3 follow-through
 
 - Battery restructured: all 14 cases run inside ONE container (was 13 containers). Measured: bare docker spin ≈ 0.4s/invocation; old battery 7.3s (~70% spinup); new battery 2.1s. Labels: the 12p/6t case prints as "large 12p/6t seed 5".
