@@ -4,6 +4,8 @@ One section per session; one entry per turn: time, request, what was done, commi
 
 ## 2026-12-29
 
+- 12:32 — **Request:** remove references to removed maps (FracturedIsles, Tectonics_2) from README. **Done:** both history bullets dropped; README now lists only shipped scripts (TectonicsPlus, Gemini, GeminiBonus).
+
 - 12:28 — **Request:** rename TectonicsIsles → TectonicsPlus (generic name: tectonics + the Isles option); delete Tectonics_2. **Done:** `git mv` + 2 NiTextOut strings, preview `--script` default, README + resource-passes pointers; Tectonics_2 deleted from repo and PublicMaps, old-named PublicMaps copies removed (deploy never deletes), TectonicsPlus deployed. Battery 14 PASS, default-script preview PASS. In-game re-check pending.
 
 - 11:30 — **Retro + request:** implement findings 1-3; remove FracturedIsles completely. **Done:** script, battery cases, checker gates and PublicMaps copy deleted (`24703b8`); README records it as trials-proved, removed pre-verification. Kept from the session: the deerFits checker fix (probes bonus-free legal-or-forceable tundra; battery 14 PASS, Isles seed 19 now PASSes), a "read the whole check block" comment in preview.py, and a resource-passes.md checklist step (capacity models probe legality, not raw tile counts).
